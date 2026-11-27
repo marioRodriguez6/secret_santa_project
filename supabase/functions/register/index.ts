@@ -33,16 +33,16 @@ Deno.serve(async (request) => {
       body += decoder.decode(value, { stream: true });
     }
     const { email, username, password } = JSON.parse(body + decoder.decode()) ?? {};
-    // Older clients can still register by username and add email later.
+    // Email is optional. Accounts can verify an address later.
     if (email !== undefined && (typeof email !== 'string' || email.length > 254 ||
         !/^[^\s@]+@[^\s@]+[.][^\s@]+$/.test(email) || /[.]invalid$/i.test(email))) {
       return reply('Ingresa un correo válido.', 400);
     }
 
-    if (typeof username !== 'string' || !/^[a-z0-9_-]{4,30}$/.test(username) ||
+    if (typeof username !== 'string' || !/^[A-Za-z0-9_-]{5,30}$/.test(username) ||
         typeof password !== 'string' || password.length < 12 ||
         new TextEncoder().encode(password).length > 72) {
-      return reply('Usa un usuario de 4–30 caracteres y una contraseña de 12 caracteres o más (máximo 72 bytes).', 400);
+      return reply('Usa un usuario de 5–30 caracteres y una contraseña de 12 caracteres o más (máximo 72 bytes).', 400);
     }
 
     const admin = createClient(
@@ -53,7 +53,7 @@ Deno.serve(async (request) => {
     if (quotaError) return reply('El registro no está disponible. Intenta más tarde.', 503);
     if (!allowed) return reply('Se alcanzó el límite de registros. Intenta más tarde.', 429);
     const { error } = await admin.auth.admin.createUser({
-      email: username + '@mi-santa-secreto.invalid',
+      email: username.toLowerCase() + '@mi-santa-secreto.invalid',
       password,
       email_confirm: true,
     });

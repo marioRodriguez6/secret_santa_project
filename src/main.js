@@ -22,15 +22,24 @@ const rpc=async(name,args={})=>{const {data,error}=await client.rpc(name,args);i
 const shell=content=>`<header><div class="brand"><img class="logo" src="/icons/tree.png" width="26" height="26" alt=""> MI AMIGO SECRETO</div>${user?'<div class="account-nav">'+btn('Cuenta','account','ghost '+(verifiedEmail(user)?'account-verified':'account-unverified'))+btn('Salir','logout','ghost')+'</div>':''}</header><main>${notice?`<div class="notice" role="status">${esc(notice)}</div>`:''}${content}</main>${exchange&&!accountOpen?`<nav>${[['home','Inicio'],['search','Buscar'],['wishlist','Mi lista'],['match','Mi Amigo secreto'],['family','Intercambio']].map(([id,label])=>`<button data-action="tab:${id}" class="${tab===id?'active':''}"><img src="/icons/${id}.png" width="28" height="28" alt="">${label}</button>`).join('')}</nav>`:''}`;
 function renderAuth(){
   const registering=authMode==='register';
-  const username=field('Usuario','username','text','required minlength="4" maxlength="30" pattern="[a-z0-9_\\-]{4,30}" autocomplete="username" autocapitalize="none" spellcheck="false" placeholder="Ej. mario155" aria-describedby="username-hint"');
+  const username=`<div class="search-label">
+    <label for="register-username">Usuario</label>
+    <button type="button" class="search-help" data-action="username-help" aria-label="Reglas del usuario" aria-expanded="false" aria-controls="username-hint">?</button>
+  </div>
+  <p id="username-hint" hidden>De 5 a 30 caracteres. Puedes usar letras de A a Z, mayúsculas o minúsculas, números, guiones y guiones bajos. Evita espacios, tildes y otros símbolos.</p>
+  <input id="register-username" name="username" type="text" required minlength="5" maxlength="30" pattern="[A-Za-z0-9_\\-]{5,30}" autocomplete="username" autocapitalize="none" spellcheck="false" placeholder="Ej. JohnDoe" aria-describedby="username-hint username-errors">
+  <ul id="username-errors" class="username-errors" aria-live="polite" hidden></ul>`;
   const fields=registering
-    ? field('Correo','email','email','required maxlength="254" autocomplete="email"')+username+'<small id="username-hint">Usa de 4 a 30 letras minúsculas, números, guiones o guiones bajos.</small>'
+    ? field('Correo (opcional)','email','email','maxlength="254" autocomplete="email"')+username
     : field('Usuario o correo','username','text','required autocomplete="username" autocapitalize="none" maxlength="254"');
+  const switchMode=registering
+    ? btn('Ya tengo cuenta','auth-mode','secondary')
+    : `<div class="auth-divider">o</div><div class="auth-switch"><span>Si no tienes cuenta</span>${btn('Crear una cuenta','auth-mode','secondary')}</div>`;
   const trees=Array.from({length:12},()=>'<img src="/icons/tree.png" alt="">').join('');
   app.innerHTML=shell(`<div class="falling-trees" aria-hidden="true">${trees}</div><section class="auth-card">
     ${heading(registering?'Crea tu cuenta':'Inicia sesión')}
     ${form(authMode,fields+passwordField(registering),registering?'Crear cuenta':'Entrar')}
-    ${btn(registering?'Ya tengo cuenta':'Crear una cuenta','auth-mode','secondary')}
+    ${switchMode}
   </section>`);
 }
 
@@ -39,6 +48,7 @@ function render(){
   if(showVerificationReminder&&user&&!verifiedEmail(user)){
     app.insertAdjacentHTML('beforeend',`<dialog class="verification-dialog" aria-labelledby="verification-reminder">
       <p id="verification-reminder">Si quieres cambiar tu contraseña, tendrás que verificar tu cuenta.</p>
+      <p>Si no agregaste un correo al registrarte, no podrás cambiar tu contraseña hasta agregarlo y verificarlo. Recuérdala bien.</p>
       <div class="dialog-actions">${btn('Entendido','dismiss-verification','secondary')}${btn('Ir a Cuenta','account')}</div>
     </dialog>`);
     app.querySelector('.verification-dialog').showModal();
@@ -46,7 +56,7 @@ function render(){
   showVerificationReminder=false;
 }
 
-function renderPage(){if(!client){app.innerHTML=shell(heading('¡Casi listo!','Configura las variables de Supabase siguiendo el README.'));return}if(!user){renderAuth();return}if(accountOpen){renderAccount();return}if(!exchange){app.innerHTML=shell(`${heading('Mis intercambios')}${invite?`<section><h2>¡Estás invitado!</h2>${form('join',field('Tu nombre','name','text','required maxlength="80"'),'Unirme al intercambio')}</section>`:''}${groups.map(g=>`<section class="group"><h2>${esc(g.name)}</h2>${btn('Abrir','open:'+g.id)}</section>`).join('')}<section><h2>Crear intercambio</h2>${form('create',field('Nombre del intercambio','name','text','required maxlength="100" placeholder="Navidad en familia"')+field('Tu nombre','member','text','required maxlength="80"')+field('Presupuesto USD','budget','number','required min="0" max="99999999" step="0.01" value="30"')+field('Fecha','date','date','required value="2026-12-24"'),'Crear intercambio')}</section>`);return}
+function renderPage(){if(!client){app.innerHTML=shell(heading('¡Casi listo!','Configura las variables de Supabase siguiendo el README.'));return}if(!user){renderAuth();return}if(accountOpen){renderAccount();return}if(!exchange){app.innerHTML=shell(`${heading('Mis intercambios')}${invite?`<section class="invite-card"><div class="exchange-card-header"><h2>¡Has sido invitado!</h2><button type="button" class="exchange-trash" data-action="discard-invite" aria-label="Rechazar invitación"><span aria-hidden="true">🗑</span></button></div>${form('join',field('Tu nombre','name','text','required maxlength="80"'),'Unirme al intercambio')}</section>`:''}${groups.map(g=>`<section class="group"><h2>${esc(g.name)}</h2>${btn('Abrir','open:'+g.id)}</section>`).join('')}<section><h2>Crear intercambio</h2>${form('create',field('Nombre del intercambio','name','text','required maxlength="100" placeholder="Navidad en familia"')+field('Tu nombre','member','text','required maxlength="80"')+field('Presupuesto USD','budget','number','required min="0" max="99999999" step="0.01" value="30"')+field('Fecha','date','date','required value="2026-12-24"'),'Crear intercambio')}</section>`);return}
 const me=exchange.members.find(m=>m.id===user.id),recipient=exchange.members.find(m=>m.id===exchange.recipient),mine=exchange.gifts.filter(g=>g.user_id===user.id);
 let body='';if(tab==='home'){const days=Math.max(0,Math.ceil((new Date(exchange.date+'T00:00:00-06:00')-Date.now())/86400000));body=`${heading('¡Hola, '+esc(me?.name)+'!','Esta Navidad, regalemos momentos especiales.')}<div class="hero"><h2>${esc(exchange.name)}</h2><div class="count">${days}<small> días</small></div><p>🎄 ${esc(exchange.date)} · ${money(exchange.budget)}</p><span class="ornament">❄</span></div><section><h2>Tu amigo secreto</h2><p>${exchange.drawn?'¡Tu asignación está lista!':'El sorteo todavía no se ha realizado.'}</p>${btn('Descubrir mi persona','tab:match')}</section><section><h2>Tu lista de deseos</h2><p>${mine.length} regalos agregados</p>${btn('Explorar regalos','tab:search','secondary')}</section>`}
 if(tab==='wishlist')body=heading('Mi lista de deseos','Agrega regalos de cualquier tienda.')+giftList(mine,true)+`<section><h2>Agregar por enlace</h2>${giftForm()}</section>`;
@@ -91,6 +101,27 @@ function giftList(items,own){return items.length?items.map(g=>`<section class="g
 async function refresh(){groups=await rpc('my_exchanges');if(selected&&!groups.some(group=>group.id===selected)){selected=null;exchange=null;tab='home';notice='Ya no perteneces a este intercambio.';}if(selected)exchange=await rpc('exchange_view',{p_id:selected});}
 async function run(fn){if(busy)return;busy=true;notice='';app.setAttribute('aria-busy','true');try{await fn()}catch(e){notice=e.message||'Ocurrió un error.'}finally{busy=false;app.removeAttribute('aria-busy');render();if(tabRefreshPending){tabRefreshPending=false;if(user&&selected)void run(refresh);}}}
 function inviteLink(){const u=new URL(location.origin);u.searchParams.set('invite',exchange.invite);return u.href}
+function clearInvite(){
+  const pageUrl=new URL(location.href);
+  pageUrl.searchParams.delete('invite');
+  history.replaceState(null,'',pageUrl);
+  invite=null;
+}
+
+app.addEventListener('input',e=>{
+  if(e.target.id!=='register-username')return;
+  const value=e.target.value;
+  const issues=[];
+  if(/\s/.test(value))issues.push('No se permiten espacios.');
+  if(/[^A-Za-z0-9_\s-]/.test(value))issues.push('Solo se permiten letras de A a Z, números, guiones y guiones bajos.');
+  if(value&&value.length<5)issues.push('Escribe al menos 5 caracteres.');
+  const list=app.querySelector('#username-errors');
+  list.innerHTML=issues.map(issue=>`<li>${issue}</li>`).join('');
+  list.hidden=issues.length===0;
+  e.target.setAttribute('aria-invalid',String(issues.length>0));
+  e.target.setCustomValidity(issues[0]||'');
+});
+
 app.addEventListener('click',e=>{const b=e.target.closest('[data-action]');if(!b)return;const [a,x,y]=b.dataset.action.split(':');if(a==='auth-mode'&&!busy){authMode=authMode==='login'?'register':'login';notice='';render();return}if(a==='password-visibility'){
   const input=app.querySelector('#login-password');
   const visible=input.type==='password';
@@ -120,10 +151,18 @@ if(a==='product-prev'||a==='product-next'){
   app.querySelector('#product-results-start')?.focus();
   return;
 }
-if(a==='search-help'){
-  const help=app.querySelector('#catalog-help');
+if(a==='search-help'||a==='username-help'){
+  const help=app.querySelector(a==='search-help'?'#catalog-help':'#username-hint');
   help.hidden=!help.hidden;
   b.setAttribute('aria-expanded',String(!help.hidden));
+  return;
+}
+if(a==='discard-invite'){
+  if(!busy&&user&&invite){
+    clearInvite();
+    notice='Invitación descartada.';
+    render();
+  }
   return;
 }
 if(a==='open-delete-exchange'){
@@ -165,13 +204,14 @@ if(a==='draw'){await refresh();if(!selected||!confirm('¿Realizar el sorteo defi
 app.addEventListener('submit',e=>{e.preventDefault();const f=e.target,d=Object.fromEntries(new FormData(f));run(async()=>{switch(f.id){case 'register':{
   const email=d.email.trim().toLowerCase();
   if(/\.invalid$/i.test(email))throw Error('Ingresa un correo válido.');
-  const {error}=await client.functions.invoke('register',{body:{email,username:d.username,password:d.password}});
+  const {error}=await client.functions.invoke('register',{body:{email:email||undefined,username:d.username,password:d.password}});
   if(error){
     const detail=await error.context?.json?.().catch(()=>null);
     throw Error(detail?.error||'No se pudo crear la cuenta.');
   }
   await signIn(d.username,d.password);
   registrationEmail=email;
+  if(!email)return;
   try{
     await sendVerification(email);
   }catch{
@@ -199,7 +239,7 @@ case 'account-password':{
   if(error)throw Error('No pudimos cambiar la contraseña. Revisa la contraseña actual e intenta de nuevo.');
   notice='Contraseña actualizada.';
   return;
-}case 'join':selected=await rpc('join_exchange',{p_invite:invite,p_name:d.name});history.replaceState(null,'',location.pathname);invite=null;break;case 'create':selected=await rpc('create_exchange',{p_name:d.name,p_budget:Number(d.budget),p_date:d.date,p_member:d.member});break;case 'gift':if(!safe(d.url))throw Error('Usa un enlace http o https válido.');await rpc('add_gift',{p_id:selected,p_name:d.name,p_url:d.url,p_price:d.price===''?null:Number(d.price),p_note:d.note});tab='wishlist';notice='Regalo guardado.';break;case 'exclude':await rpc('set_exclusion',{p_id:selected,p_giver:d.giver,p_recipient:d.recipient,p_enabled:true});break;case 'search':search=d.query;products=[];page=0;{const {data,error}=await client.functions.invoke('catalog',{body:{query:search}});if(error||data?.error){notice='El catálogo no está disponible. Usa los enlaces de tiendas o agrega un producto manualmente.';return}products=data.products||[];if(!products.length)notice='No encontramos productos disponibles.';return}}await refresh()})});
+}case 'join':selected=await rpc('join_exchange',{p_invite:invite,p_name:d.name});clearInvite();break;case 'create':selected=await rpc('create_exchange',{p_name:d.name,p_budget:Number(d.budget),p_date:d.date,p_member:d.member});break;case 'gift':if(!safe(d.url))throw Error('Usa un enlace http o https válido.');await rpc('add_gift',{p_id:selected,p_name:d.name,p_url:d.url,p_price:d.price===''?null:Number(d.price),p_note:d.note});tab='wishlist';notice='Regalo guardado.';break;case 'exclude':await rpc('set_exclusion',{p_id:selected,p_giver:d.giver,p_recipient:d.recipient,p_enabled:true});break;case 'search':search=d.query;products=[];page=0;{const {data,error}=await client.functions.invoke('catalog',{body:{query:search}});if(error||data?.error){notice='El catálogo no está disponible. Usa los enlaces de tiendas o agrega un producto manualmente.';return}products=data.products||[];if(!products.length)notice='No encontramos productos disponibles.';return}}await refresh()})});
 function notifyVerifiedAccount(){
   if(verifiedEmail(user)){
     void client.functions.invoke('verification-receipt').catch(()=>{});

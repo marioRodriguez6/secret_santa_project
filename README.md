@@ -4,7 +4,7 @@ A Spanish-language Secret Santa PWA built with Vite and Supabase. The organizer 
 
 ## Accounts and installation
 
-Register with an email address, a username, and a password of at least 12 characters. Use a password manager to save your username and password. Share invitation links only with the intended participants.
+Register with a username of 5–30 characters and a password of at least 12 characters. Email is optional. Use a password manager to save your username and password. Share invitation links only with the intended participants.
 
 On iPhone, open the app in Safari and select Share → Add to Home Screen. On Android, use your browser's install menu. Exchange activity requires an internet connection. The service worker offers an offline screen and caches public assets.
 
@@ -22,7 +22,7 @@ Product search uses SIMAN El Salvador's public storefront catalog. Stock and pri
 
 ## Verified account email
 
-Registration requests email verification after signing the user in. Users can
+Registration requests verification after sign-in when the user supplied an email address. Users can
 use the app immediately with their username. Open the verification link in
 the same browser, or request a new link from **Cuenta** with the current password. The verified email becomes their login
 identifier. The Supabase user ID and exchange memberships stay the same.

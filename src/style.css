@@ -115,3 +115,14 @@ main > .notice { position: relative; z-index: 1; }
 .verification-dialog { width: min(26rem, calc(100% - 2rem)); border: 1px solid #e8e2d7; border-radius: 18px; padding: 20px; }
 .verification-dialog::backdrop { background: #14271db3; }
 .verification-dialog p { margin-top: 0; color: #174638; }
+
+.auth-divider { display: flex; align-items: center; gap: .75rem; margin: .75rem 0 .4rem; color: #647168; font-size: .875rem; }
+.auth-divider::before, .auth-divider::after { content: ''; flex: 1; border-top: 1px solid #ded8ce; }
+.auth-switch { display: flex; flex-wrap: wrap; align-items: center; justify-content: center; gap: .25rem .65rem; font-size: .85rem; }
+.auth-switch button { margin: 0; }
+#username-hint { margin: 0; }
+.username-errors { margin: 0; padding-inline-start: 1.25rem; color: #922939; font-size: .825rem; }
+.invite-card { background: #174638; color: #fff4dc; border-color: #174638; }
+.invite-card h2 { margin: 0; flex: 1; }
+.invite-card form { margin-top: .75rem; }
+.invite-card form button { background: #e3f1e5; color: #174638; }
