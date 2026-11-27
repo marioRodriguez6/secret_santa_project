@@ -19,3 +19,20 @@ On Vercel, use the Vite framework and set the two variables from `.env.example` 
 ## SIMAN search
 
 Product search uses SIMAN El Salvador's public storefront catalog. Stock and prices can change. The app provides external search links and manual wishlist entry when the catalog is unavailable.
+
+## Verified account email
+
+Username accounts can use the app immediately. In **Cuenta**, the user can
+confirm their current password, add a real email address, and open the
+verification link in the same browser. The verified email becomes their login
+identifier. The Supabase user ID and exchange memberships stay the same.
+Changing a password requires a verified email.
+
+Before enabling email delivery to participants, configure custom SMTP in
+Supabase Auth, keep **Confirm email** enabled, and set the Site URL and exact
+allowed redirect to `https://mi-santa-secreto.vercel.app/`. Disable **Secure
+email change** so the first verification link goes only to the real mailbox.
+The original synthetic username address cannot receive mail. The database
+blocks replacing an already verified address and blocks password changes on
+accounts without a verified, non-synthetic address. Store SMTP credentials
+in Supabase Auth settings.
