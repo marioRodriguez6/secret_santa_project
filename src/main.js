@@ -72,7 +72,7 @@ body=heading('Encuentra tu regalo','Busca productos de SIMAN o explora otras tie
 if(tab==='family'){
 const status=exchange.drawn?'Sorteo realizado':'Sorteo no realizado';
 const deleteButton=exchange.admin?`<button type="button" class="exchange-trash" data-action="open-delete-exchange" aria-label="Eliminar intercambio"><span aria-hidden="true">🗑</span></button>`:'';
-let opts=exchange.members.map(m=>`<option value="${m.id}">${esc(m.name)}</option>`).join('');body=heading('Intercambio')+`<section><div class="exchange-card-header"><div class="exchange-card-title"><h2>${esc(exchange.name)}</h2><span class="draw-status ${exchange.drawn?'draw-status-done':'draw-status-pending'}">${status}</span></div>${deleteButton}</div><p>${money(exchange.budget)} · ${esc(exchange.date)}</p>${btn('Actualizar participantes','reload','secondary')}${exchange.members.map(m=>`<div class="member"><span class="avatar">${esc(m.name.slice(0,1).toUpperCase())}</span>${esc(m.name)} ${m.id===user.id?'<small> (Tú)</small>':''}${exchange.admin&&!exchange.drawn&&m.id!==user.id?btn('Quitar participante','kick:'+m.id,'secondary'):''}</div>`).join('')}</section>`+(exchange.admin&&!exchange.drawn?`<section><h2>Invitar a la familia</h2>${btn('Compartir por WhatsApp','invite')}${btn('Copiar invitación','copy','secondary')}</section><section><h2>Exclusiones</h2><p>Evita que una persona le regale a otra. Agrega ambas direcciones si es necesario.</p>${form('exclude',`<label>Quien regala<select name="giver">${opts}</select></label><label>No puede regalar a<select name="recipient">${opts}</select></label>`,'Agregar exclusión')}${exchange.exclusions.map(x=>`<div class="member">${esc(exchange.members.find(m=>m.id===x.giver)?.name)} → ${esc(exchange.members.find(m=>m.id===x.recipient)?.name)} ${btn('Quitar','remove:'+x.giver+':'+x.recipient,'secondary')}</div>`).join('')}</section><section><h2>Realizar sorteo</h2><p>Esta acción es definitiva. Confirma que todos se hayan unido.</p>${btn('Realizar sorteo','draw')}</section>`:'')+(!exchange.admin&&!exchange.drawn?`<section>${btn('Salir del intercambio','leave','secondary')}</section>`:'')+btn('Ver otros intercambios','groups','secondary')+(exchange.admin?`<dialog id="delete-exchange-dialog" aria-labelledby="delete-exchange-title" aria-describedby="delete-exchange-description">
+body=heading('Intercambio')+`<section><div class="exchange-card-header"><div class="exchange-card-title"><h2>${esc(exchange.name)}</h2><span class="draw-status ${exchange.drawn?'draw-status-done':'draw-status-pending'}">${status}</span></div>${deleteButton}</div><p>${money(exchange.budget)} · ${esc(exchange.date)}</p>${btn('Actualizar participantes','reload','secondary')}${exchange.members.map(m=>`<div class="member"><span class="avatar">${esc(m.name.slice(0,1).toUpperCase())}</span>${esc(m.name)} ${m.id===user.id?'<small> (Tú)</small>':''}${exchange.admin&&!exchange.drawn&&m.id!==user.id?btn('Quitar participante','kick:'+m.id,'secondary'):''}</div>`).join('')}</section>`+(exchange.admin&&!exchange.drawn?`<section><h2>Invitar a la familia</h2>${btn('Compartir por WhatsApp','invite')}${btn('Copiar invitación','copy','secondary')}</section><section><h2>Exclusiones</h2><p>Evita que una persona le regale a otra. Agrega ambas direcciones si es necesario.</p>${exclusionForm(exchange.members)}${exchange.exclusions.map(x=>`<div class="member">${esc(exchange.members.find(m=>m.id===x.giver)?.name)} → ${esc(exchange.members.find(m=>m.id===x.recipient)?.name)} ${btn('Quitar','remove:'+x.giver+':'+x.recipient,'secondary')}</div>`).join('')}</section><section><h2>Realizar sorteo</h2><p>Esta acción es definitiva. Confirma que todos se hayan unido.</p>${btn('Realizar sorteo','draw')}</section>`:'')+(!exchange.admin&&!exchange.drawn?`<section>${btn('Salir del intercambio','leave','secondary')}</section>`:'')+btn('Ver otros intercambios','groups','secondary')+(exchange.admin?`<dialog id="delete-exchange-dialog" aria-labelledby="delete-exchange-title" aria-describedby="delete-exchange-description">
   <h2 id="delete-exchange-title">¿Estás seguro de querer eliminar el intercambio «${esc(exchange.name)}»?</h2>
   <p id="delete-exchange-description">También se eliminarán las listas de deseos y las asignaciones.</p>
   <div class="dialog-actions">
@@ -114,6 +114,26 @@ function giftList(items,own){return items.length?items.map(g=>`<section class="g
 async function refresh(){groups=await rpc('my_exchanges');if(selected&&!groups.some(group=>group.id===selected)){selected=null;exchange=null;tab='home';notice='Ya no perteneces a este intercambio.';}if(selected)exchange=await rpc('exchange_view',{p_id:selected});}
 async function run(fn){if(busy)return;busy=true;notice='';app.setAttribute('aria-busy','true');try{await fn()}catch(e){notice=e.message||'Ocurrió un error.'}finally{busy=false;app.removeAttribute('aria-busy');render();if(tabRefreshPending){tabRefreshPending=false;if(user&&selected)void run(refresh);}}}
 function inviteLink(){const u=new URL(location.origin);u.searchParams.set('invite',exchange.invite);return u.href}
+function exclusionForm(members){
+  if(members.length<2)return '<p>Agrega al menos dos participantes para crear una exclusión.</p>';
+  const options=members.map(({id,name})=>`<option value="${id}">${esc(name)}</option>`).join('');
+  const recipients=members.map(({id,name},index)=>`<option value="${id}" ${index===0?'disabled':''}>${esc(name)}</option>`).join('');
+  return form('exclude',`<label>Quien regala<select name="giver" required>${options}</select></label>
+    <label>No puede regalar a<select name="recipient" required>
+      <option value="" selected disabled>Elige a otra persona</option>${recipients}
+    </select></label>`,'Agregar exclusión');
+}
+
+app.addEventListener('change',e=>{
+  const giver=e.target;
+  if(giver.name!=='giver'||giver.form?.id!=='exclude')return;
+  const recipient=giver.form.elements.namedItem('recipient');
+  if(recipient.value===giver.value)recipient.value='';
+  for(const option of recipient.options){
+    option.disabled=!option.value||option.value===giver.value;
+  }
+});
+
 function clearInvite(){
   const pageUrl=new URL(location.href);
   pageUrl.searchParams.delete('invite');
@@ -285,7 +305,7 @@ case 'account-password':{
   if(error)throw Error('No pudimos cambiar la contraseña. Revisa la contraseña actual e intenta de nuevo.');
   notice='Contraseña actualizada.';
   return;
-}case 'join':selected=await rpc('join_exchange',{p_invite:invite,p_name:d.name});clearInvite();break;case 'create':selected=await rpc('create_exchange',{p_name:d.name,p_budget:Number(d.budget),p_date:d.date,p_member:d.member});break;case 'gift':if(!safe(d.url))throw Error('Usa un enlace http o https válido.');await rpc('add_gift',{p_id:selected,p_name:d.name,p_url:d.url,p_price:d.price===''?null:Number(d.price),p_note:d.note});tab='wishlist';notice='Regalo guardado.';break;case 'exclude':await rpc('set_exclusion',{p_id:selected,p_giver:d.giver,p_recipient:d.recipient,p_enabled:true});break;case 'search':search=d.query;products=[];page=0;{const {data,error}=await client.functions.invoke('catalog',{body:{query:search}});if(error||data?.error){notice='El catálogo no está disponible. Usa los enlaces de tiendas o agrega un producto manualmente.';return}products=data.products||[];if(!products.length)notice='No encontramos productos disponibles.';return}}await refresh()})});
+}case 'join':selected=await rpc('join_exchange',{p_invite:invite,p_name:d.name});clearInvite();break;case 'create':selected=await rpc('create_exchange',{p_name:d.name,p_budget:Number(d.budget),p_date:d.date,p_member:d.member});break;case 'gift':if(!safe(d.url))throw Error('Usa un enlace http o https válido.');await rpc('add_gift',{p_id:selected,p_name:d.name,p_url:d.url,p_price:d.price===''?null:Number(d.price),p_note:d.note});tab='wishlist';notice='Regalo guardado.';break;case 'exclude':if(!d.giver||!d.recipient||d.giver===d.recipient)throw Error('Elige a dos personas distintas para la exclusión.');await rpc('set_exclusion',{p_id:selected,p_giver:d.giver,p_recipient:d.recipient,p_enabled:true});break;case 'search':search=d.query;products=[];page=0;{const {data,error}=await client.functions.invoke('catalog',{body:{query:search}});if(error||data?.error){notice='El catálogo no está disponible. Usa los enlaces de tiendas o agrega un producto manualmente.';return}products=data.products||[];if(!products.length)notice='No encontramos productos disponibles.';return}}await refresh()})});
 function notifyVerifiedAccount(){
   if(verifiedEmail(user)){
     void client.functions.invoke('verification-receipt').catch(()=>{});
