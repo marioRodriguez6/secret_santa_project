@@ -17,3 +17,7 @@
 .result-navigation button:disabled { opacity: .45; cursor: default; }
 .member button { margin-inline-start: auto; }
 .member { flex-wrap: wrap; }
+
+.search-label { display: flex; align-items: center; gap: .35rem; }
+.search-help { margin: 0; padding: 0; width: 28px; height: 28px; border-radius: 50%; background: #eee9df; color: #174638; }
+#catalog-help { margin: 0; }
