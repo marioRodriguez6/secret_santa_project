@@ -126,3 +126,22 @@ main > .notice { position: relative; z-index: 1; }
 .invite-card h2 { margin: 0; flex: 1; }
 .invite-card form { margin-top: .75rem; }
 .invite-card form button { background: #e3f1e5; color: #174638; }
+
+.brand { display: flex; align-items: center; min-width: 0; text-transform: uppercase; }
+.brand .logo { flex-shrink: 0; }
+#create label, #create .exchange-date { min-width: 0; }
+#create .exchange-date {
+  display: block;
+  box-sizing: border-box;
+  width: 100%;
+  max-width: 100%;
+  min-height: 46px;
+  -webkit-appearance: none;
+  appearance: none;
+  text-align: left;
+}
+.exchange-date::-webkit-date-and-time-value { min-height: 1.2em; text-align: left; }
+.account-actions { display: flex; flex-wrap: wrap; justify-content: space-between; gap: .5rem; }
+.account-delete-dialog { width: min(28rem, calc(100% - 2rem)); border: 1px solid #e8e2d7; border-radius: 18px; padding: 20px; color: #174638; }
+.account-delete-dialog::backdrop { background: #14271db3; }
+.account-delete-dialog button:disabled { opacity: .5; cursor: default; }

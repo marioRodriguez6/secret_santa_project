@@ -19,7 +19,7 @@ const btn=(label,action,cls='')=>`<button type="button" class="${cls}" data-acti
 const form=(id,inner,label)=>`<form id="${id}">${inner}<button type="submit">${label}</button></form>`;
 const field=(label,name,type='text',attrs='')=>`<label>${label}<input name="${name}" type="${type}" ${attrs}></label>`;
 const rpc=async(name,args={})=>{const {data,error}=await client.rpc(name,args);if(error)throw Error(error.message);return data};
-const shell=content=>`<header><div class="brand"><img class="logo" src="/icons/tree.png" width="26" height="26" alt=""> MI AMIGO SECRETO</div>${user?'<div class="account-nav">'+btn('Cuenta','account','ghost '+(verifiedEmail(user)?'account-verified':'account-unverified'))+btn('Salir','logout','ghost')+'</div>':''}</header><main>${notice?`<div class="notice" role="status">${esc(notice)}</div>`:''}${content}</main>${exchange&&!accountOpen?`<nav>${[['home','Inicio'],['search','Buscar'],['wishlist','Mi lista'],['match','Mi Amigo secreto'],['family','Intercambio']].map(([id,label])=>`<button data-action="tab:${id}" class="${tab===id?'active':''}"><img src="/icons/${id}.png" width="28" height="28" alt="">${label}</button>`).join('')}</nav>`:''}`;
+const shell=content=>`<header><div class="brand"><img class="logo" src="/icons/tree.png" width="26" height="26" alt=""> <span>Amigo Secreto <span aria-hidden="true">🎅</span></span></div>${user?'<div class="account-nav">'+btn('Cuenta','account','ghost '+(verifiedEmail(user)?'account-verified':'account-unverified'))+btn('Salir','logout','ghost')+'</div>':''}</header><main>${notice?`<div class="notice" role="status">${esc(notice)}</div>`:''}${content}</main>${exchange&&!accountOpen?`<nav>${[['home','Inicio'],['search','Buscar'],['wishlist','Mi lista'],['match','Mi Amigo secreto'],['family','Intercambio']].map(([id,label])=>`<button data-action="tab:${id}" class="${tab===id?'active':''}"><img src="/icons/${id}.png" width="28" height="28" alt="">${label}</button>`).join('')}</nav>`:''}`;
 function renderAuth(){
   const registering=authMode==='register';
   const username=`<div class="search-label">
@@ -56,7 +56,7 @@ function render(){
   showVerificationReminder=false;
 }
 
-function renderPage(){if(!client){app.innerHTML=shell(heading('¡Casi listo!','Configura las variables de Supabase siguiendo el README.'));return}if(!user){renderAuth();return}if(accountOpen){renderAccount();return}if(!exchange){app.innerHTML=shell(`${heading('Mis intercambios')}${invite?`<section class="invite-card"><div class="exchange-card-header"><h2>¡Has sido invitado!</h2><button type="button" class="exchange-trash" data-action="discard-invite" aria-label="Rechazar invitación"><span aria-hidden="true">🗑</span></button></div>${form('join',field('Tu nombre','name','text','required maxlength="80"'),'Unirme al intercambio')}</section>`:''}${groups.map(g=>`<section class="group"><h2>${esc(g.name)}</h2>${btn('Abrir','open:'+g.id)}</section>`).join('')}<section><h2>Crear intercambio</h2>${form('create',field('Nombre del intercambio','name','text','required maxlength="100" placeholder="Navidad en familia"')+field('Tu nombre','member','text','required maxlength="80"')+field('Presupuesto USD','budget','number','required min="0" max="99999999" step="0.01" value="30"')+field('Fecha','date','date','required value="2026-12-24"'),'Crear intercambio')}</section>`);return}
+function renderPage(){if(!client){app.innerHTML=shell(heading('¡Casi listo!','Configura las variables de Supabase siguiendo el README.'));return}if(!user){renderAuth();return}if(accountOpen){renderAccount();return}if(!exchange){app.innerHTML=shell(`${heading('Mis intercambios')}${invite?`<section class="invite-card"><div class="exchange-card-header"><h2>¡Has sido invitado!</h2><button type="button" class="exchange-trash" data-action="discard-invite" aria-label="Rechazar invitación"><span aria-hidden="true">🗑</span></button></div>${form('join',field('Tu nombre','name','text','required maxlength="80"'),'Unirme al intercambio')}</section>`:''}${groups.map(g=>`<section class="group"><h2>${esc(g.name)}</h2>${btn('Abrir','open:'+g.id)}</section>`).join('')}<section><h2>Crear intercambio</h2>${form('create',field('Nombre del intercambio','name','text','required maxlength="100" placeholder="Navidad en familia"')+field('Tu nombre','member','text','required maxlength="80"')+field('Presupuesto USD','budget','number','required min="0" max="99999999" step="0.01" value="30"')+field('Fecha','date','date','class="exchange-date" required value="2026-12-24"'),'Crear intercambio')}</section>`);return}
 const me=exchange.members.find(m=>m.id===user.id),recipient=exchange.members.find(m=>m.id===exchange.recipient),mine=exchange.gifts.filter(g=>g.user_id===user.id);
 let body='';if(tab==='home'){const days=Math.max(0,Math.ceil((new Date(exchange.date+'T00:00:00-06:00')-Date.now())/86400000));body=`${heading('¡Hola, '+esc(me?.name)+'!','Esta Navidad, regalemos momentos especiales.')}<div class="hero"><h2>${esc(exchange.name)}</h2><div class="count">${days}<small> días</small></div><p>🎄 ${esc(exchange.date)} · ${money(exchange.budget)}</p><span class="ornament">❄</span></div><section><h2>Tu amigo secreto</h2><p>${exchange.drawn?'¡Tu asignación está lista!':'El sorteo todavía no se ha realizado.'}</p>${btn('Descubrir mi persona','tab:match')}</section><section><h2>Tu lista de deseos</h2><p>${mine.length} regalos agregados</p>${btn('Explorar regalos','tab:search','secondary')}</section>`}
 if(tab==='wishlist')body=heading('Mi lista de deseos','Agrega regalos de cualquier tienda.')+giftList(mine,true)+`<section><h2>Agregar por enlace</h2>${giftForm()}</section>`;
@@ -93,7 +93,20 @@ function renderAccount(){
   const details=hasVerifiedEmail
     ? `<p>Correo verificado: <strong>${esc(user.email)}</strong></p>`+form('account-password',currentPassword+field('Nueva contraseña','password','password','required minlength="12" maxlength="72" autocomplete="new-password"'),'Cambiar contraseña')
     : '<p>Verifica tu correo para usarlo al iniciar sesión y habilitar el cambio de contraseña.</p>'+form('account-email',field('Correo electrónico','email','email',`required maxlength="254" autocomplete="email" value="${esc(user.new_email||registrationEmail)}"`)+currentPassword,'Enviar enlace de verificación');
-  app.innerHTML=shell(heading('Mi cuenta')+`<section>${details}</section>`+btn('Volver','account-back','secondary'));
+  app.innerHTML=shell(heading('Mi cuenta')+`<section>${details}</section>
+  <div class="account-actions">${btn('Volver','account-back','secondary')}${btn('Borrar mi cuenta','open-delete-account','danger')}</div>
+  <dialog class="account-delete-dialog" aria-labelledby="delete-account-title" aria-describedby="delete-account-details">
+    <h2 id="delete-account-title">Borrar mi cuenta</h2>
+    <p id="delete-account-details">Si de verdad quieres borrar tu cuenta, escribe <strong>soy grinch</strong> para borrarla. Se borrarán tus listas de deseos y los intercambios que organizas sin otros participantes. Si organizas un intercambio compartido, otro participante quedará a cargo. Los sorteos hechos conservarán tu lugar sin tu nombre.</p>
+    <form id="delete-account">
+      <label for="account-confirmation">Escribe soy grinch</label>
+      <input id="account-confirmation" name="confirmation" type="text" required pattern="soy grinch" autocomplete="off" autocapitalize="none" spellcheck="false">
+      <div class="dialog-actions">
+        <button type="button" class="secondary" data-action="cancel-delete-account" autofocus>Cancelar</button>
+        <button type="submit" class="danger" disabled>Borrar mi cuenta</button>
+      </div>
+    </form>
+  </dialog>`);
 }
 
 function giftForm(){return form('gift',field('Nombre','name','text','required maxlength="200"')+field('Enlace del producto','url','url','required maxlength="2048" placeholder="https://"')+field('Precio USD (opcional)','price','number','min="0" max="99999999" step="0.01"')+field('Talla, color o notas','note','text','maxlength="500"'),'♡ Agregar regalo')}
@@ -109,6 +122,10 @@ function clearInvite(){
 }
 
 app.addEventListener('input',e=>{
+  if(e.target.id==='account-confirmation'){
+    e.target.form.querySelector('button[type="submit"]').disabled=e.target.value!=='soy grinch';
+    return;
+  }
   if(e.target.id!=='register-username')return;
   const value=e.target.value;
   const issues=[];
@@ -131,6 +148,18 @@ app.addEventListener('click',e=>{const b=e.target.closest('[data-action]');if(!b
   return;
 }
 if(a==='dismiss-verification'){app.querySelector('.verification-dialog').close();return;}
+if(a==='open-delete-account'||a==='cancel-delete-account'){
+  if(!busy&&user&&accountOpen){
+    const dialog=app.querySelector('.account-delete-dialog');
+    if(a==='open-delete-account'){
+      const form=dialog.querySelector('form');
+      form.reset();
+      form.querySelector('button[type="submit"]').disabled=true;
+      dialog.showModal();
+    }else dialog.close();
+  }
+  return;
+}
 if(a==='account'||a==='account-back'){
   if(!busy&&user){accountOpen=a==='account';notice='';render();}
   return;
@@ -230,6 +259,23 @@ case 'account-email':{
   if(loginError)throw Error('La contraseña actual no es correcta.');
   registrationEmail=email;
   await sendVerification(email);
+  return;
+}
+case 'delete-account':{
+  if(!user||!accountOpen||!app.querySelector('.account-delete-dialog')?.open)return;
+  if(d.confirmation!=='soy grinch')throw Error('Escribe soy grinch para confirmar.');
+  await rpc('delete_my_account',{p_confirmation:d.confirmation});
+  user=null;
+  exchange=null;
+  selected=null;
+  groups=[];
+  products=[];
+  registrationEmail='';
+  accountOpen=false;
+  authMode='login';
+  tab='home';
+  await client.auth.signOut({scope:'local'});
+  notice='Tu cuenta fue eliminada.';
   return;
 }
 case 'account-password':{
