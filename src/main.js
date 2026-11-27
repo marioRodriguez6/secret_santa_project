@@ -8,7 +8,7 @@ const accountEmail=username=>username+'@mi-santa-secreto.invalid';
 let authMode='login';
 const money=x=>x==null?'Sin precio':new Intl.NumberFormat('es-SV',{style:'currency',currency:'USD'}).format(x);
 let invite=new URLSearchParams(location.search).get('invite');
-const pageSizes=[5,10,20];
+const pageSizes=[5,10,15];
 let pageSize=5,page=0;
 let client,user,exchange,groups=[],tab='home',products=[],search='',busy=false,notice='',selected=null;
 const heading=(small,title,desc='')=>`<div class="heading"><span class="eyebrow">${small}</span><h1>${title}</h1>${desc?`<p>${desc}</p>`:''}</div>`;
@@ -25,8 +25,10 @@ if(tab==='match')body=heading('SOLO PARA TI','Mi Santa secreto')+`<div class="he
 if(tab==='search'){
 const first=page*pageSize;
 const pageCount=Math.ceil(products.length/pageSize);
-const paging=products.length?`<section class="result-controls" aria-label="Paginación de productos"><label>Productos por página<select id="product-page-size">${pageSizes.map(size=>`<option value="${size}" ${pageSize===size?'selected':''}>${size}</option>`).join('')}</select></label><p role="status">Mostrando ${first+1}–${Math.min(first+pageSize,products.length)} de ${products.length}</p>${pageCount>1?`<div class="result-buttons">${page>0?btn('Anterior','product-prev','secondary'):''}${page+1<pageCount?btn('Siguiente','product-next','secondary'):''}</div>`:''}</section>`:'';
-body=heading('COMPRA LOCAL','Encuentra tu regalo','Busca productos de SIMAN o explora otras tiendas.')+`<section>${form('search',field('¿Qué estás buscando?','query','search',`required minlength="2" maxlength="100" value="${esc(search)}"`),'Buscar en SIMAN')}<div class="stores">${[['SIMAN','sv.siman.com'],['La Curacao','lacuracaonline.com'],['Prado','prado.com.sv'],['Freund','freund.com.sv']].map(([n,d])=>`<a class="store" href="https://www.google.com/search?q=${encodeURIComponent('site:'+d+' '+search)}" target="_blank" rel="noopener noreferrer">${n} ↗</a>`).join('')}</div></section>${paging}${products.length?`<div class="product-grid">${products.slice(first,first+pageSize).map((p,i)=>`<article>${safe(p.image,true)?`<img loading="lazy" referrerpolicy="no-referrer" src="${esc(safe(p.image,true))}" alt="">`:''}<h3>${esc(p.name)}</h3><p>${money(p.price)}</p>${btn('♡ Guardar','product:'+(first+i))}<a href="${esc(safe(p.url))}" target="_blank" rel="noopener noreferrer">Ver tienda</a></article>`).join('')}</div>`:''}<section><h2>Agregar desde cualquier tienda</h2>${giftForm()}</section>`;
+const pageSizeControls=products.length?`<div class="result-sizes" role="group" aria-label="Productos por página" id="product-results-start" tabindex="-1">${pageSizes.map(size=>`<button type="button" data-action="product-size:${size}" aria-pressed="${size===pageSize}" aria-label="${size} productos por página">${size}</button>`).join('')}</div>`:'';
+const pageButtons=pageCount>1?`<div class="result-navigation" role="group" aria-label="Páginas de resultados"><button type="button" data-action="product-prev" ${page===0?'disabled':''}>‹ Anterior</button><button type="button" data-action="product-next" ${page+1>=pageCount?'disabled':''}>Siguiente ›</button></div>`:'';
+
+body=heading('COMPRA LOCAL','Encuentra tu regalo','Busca productos de SIMAN o explora otras tiendas.')+`<section>${form('search',field('¿Qué estás buscando?','query','search',`required minlength="2" maxlength="100" value="${esc(search)}"`),'Buscar en SIMAN')}<div class="stores">${[['SIMAN','sv.siman.com'],['La Curacao','lacuracaonline.com'],['Prado','prado.com.sv'],['Freund','freund.com.sv']].map(([n,d])=>`<a class="store" href="https://www.google.com/search?q=${encodeURIComponent('site:'+d+' '+search)}" target="_blank" rel="noopener noreferrer">${n} ↗</a>`).join('')}</div></section>${pageSizeControls}${products.length?`<div class="product-grid">${products.slice(first,first+pageSize).map((p,i)=>`<article>${safe(p.image,true)?`<img loading="lazy" referrerpolicy="no-referrer" src="${esc(safe(p.image,true))}" alt="">`:''}<h3>${esc(p.name)}</h3><p>${money(p.price)}</p>${btn('♡ Guardar','product:'+(first+i))}<a href="${esc(safe(p.url))}" target="_blank" rel="noopener noreferrer">Ver tienda</a></article>`).join('')}</div>`:''}${pageButtons}<section><h2>Agregar desde cualquier tienda</h2>${giftForm()}</section>`;
 }
 if(tab==='family'){let opts=exchange.members.map(m=>`<option value="${m.id}">${esc(m.name)}</option>`).join('');body=heading('NUESTRO INTERCAMBIO','Familia')+`<section><h2>${esc(exchange.name)}</h2><p>${money(exchange.budget)} · ${esc(exchange.date)}</p>${btn('Actualizar participantes','reload','secondary')}${exchange.members.map(m=>`<div class="member"><span class="avatar">${esc(m.name.slice(0,1).toUpperCase())}</span>${esc(m.name)} ${m.id===user.id?'<small> (Tú)</small>':''}${exchange.admin&&!exchange.drawn&&m.id!==user.id?btn('Quitar participante','kick:'+m.id,'secondary'):''}</div>`).join('')}</section>`+(exchange.admin&&!exchange.drawn?`<section><h2>Invitar a la familia</h2>${btn('Compartir por WhatsApp','invite')}${btn('Copiar invitación','copy','secondary')}</section><section><h2>Exclusiones</h2><p>Evita que una persona le regale a otra. Agrega ambas direcciones si es necesario.</p>${form('exclude',`<label>Quien regala<select name="giver">${opts}</select></label><label>No puede regalar a<select name="recipient">${opts}</select></label>`,'Agregar exclusión')}${exchange.exclusions.map(x=>`<div class="member">${esc(exchange.members.find(m=>m.id===x.giver)?.name)} → ${esc(exchange.members.find(m=>m.id===x.recipient)?.name)} ${btn('Quitar','remove:'+x.giver+':'+x.recipient,'secondary')}</div>`).join('')}</section><section><h2>Realizar sorteo</h2><p>Esta acción es definitiva. Confirma que todos se hayan unido.</p>${btn('Realizar sorteo','draw')}</section>`:`<section><h2>${exchange.drawn?'Sorteo realizado':'Esperando el sorteo'}</h2></section>`)+(!exchange.admin&&!exchange.drawn?`<section>${btn('Salir del intercambio','leave','secondary')}</section>`:'')+btn('Ver otros intercambios','groups','secondary')}
 app.innerHTML=shell(body);}
@@ -35,20 +37,20 @@ function giftList(items,own){return items.length?items.map(g=>`<section class="g
 async function refresh(){groups=await rpc('my_exchanges');if(selected&&!groups.some(group=>group.id===selected)){selected=null;exchange=null;tab='home';notice='Ya no perteneces a este intercambio.';}if(selected)exchange=await rpc('exchange_view',{p_id:selected});}
 async function run(fn){if(busy)return;busy=true;notice='';app.setAttribute('aria-busy','true');try{await fn()}catch(e){notice=e.message||'Ocurrió un error.'}finally{busy=false;app.removeAttribute('aria-busy');render()}}
 function inviteLink(){const u=new URL(location.origin);u.searchParams.set('invite',exchange.invite);return u.href}
-app.addEventListener('change',e=>{
-  if(e.target.id!=='product-page-size'||busy)return;
-  const size=Number(e.target.value);
-  if(!pageSizes.includes(size))return;
+app.addEventListener('click',e=>{const b=e.target.closest('[data-action]');if(!b)return;const [a,x,y]=b.dataset.action.split(':');if(a==='auth-mode'&&!busy){authMode=authMode==='login'?'register':'login';notice='';render();return}if(a==='product-size'){
+  const size=Number(x);
+  if(busy||!pageSizes.includes(size)||size===pageSize)return;
   pageSize=size;
   page=0;
   render();
-  app.querySelector('#product-page-size')?.focus();
-});
-app.addEventListener('click',e=>{const b=e.target.closest('[data-action]');if(!b)return;const [a,x,y]=b.dataset.action.split(':');if(a==='auth-mode'&&!busy){authMode=authMode==='login'?'register':'login';notice='';render();return}if(a==='product-prev'||a==='product-next'){
+  app.querySelector(`[data-action="product-size:${size}"]`)?.focus();
+  return;
+}
+if(a==='product-prev'||a==='product-next'){
   if(busy)return;
   page=Math.max(0,Math.min(Math.ceil(products.length/pageSize)-1,page+(a==='product-next'?1:-1)));
   render();
-  (app.querySelector(`[data-action="${a}"]`)??app.querySelector('#product-page-size'))?.focus();
+  app.querySelector('#product-results-start')?.focus();
   return;
 }
 if(a==='tab'){tab=x;notice='';render();return}if(a==='invite'){window.open('https://wa.me/?text='+encodeURIComponent('🎄 ¡Únete a nuestro Santa secreto! '+inviteLink()),'_blank','noopener,noreferrer');return}run(async()=>{if(a==='logout'){const {error}=await client.auth.signOut();if(error)throw error;user=null;exchange=null;selected=null;groups=[];products=[];return}if(a==='copy'){await navigator.clipboard.writeText(inviteLink());notice='Invitación copiada.';return}if(a==='groups'){selected=null;exchange=null;tab='home';return}if(a==='open'){selected=x;tab='home';await refresh();return}if(a==='reload'){await refresh();return}if(a==='kick'||a==='leave'){
