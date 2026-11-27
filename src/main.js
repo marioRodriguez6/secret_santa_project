@@ -200,6 +200,12 @@ case 'account-password':{
   notice='Contraseña actualizada.';
   return;
 }case 'join':selected=await rpc('join_exchange',{p_invite:invite,p_name:d.name});history.replaceState(null,'',location.pathname);invite=null;break;case 'create':selected=await rpc('create_exchange',{p_name:d.name,p_budget:Number(d.budget),p_date:d.date,p_member:d.member});break;case 'gift':if(!safe(d.url))throw Error('Usa un enlace http o https válido.');await rpc('add_gift',{p_id:selected,p_name:d.name,p_url:d.url,p_price:d.price===''?null:Number(d.price),p_note:d.note});tab='wishlist';notice='Regalo guardado.';break;case 'exclude':await rpc('set_exclusion',{p_id:selected,p_giver:d.giver,p_recipient:d.recipient,p_enabled:true});break;case 'search':search=d.query;products=[];page=0;{const {data,error}=await client.functions.invoke('catalog',{body:{query:search}});if(error||data?.error){notice='El catálogo no está disponible. Usa los enlaces de tiendas o agrega un producto manualmente.';return}products=data.products||[];if(!products.length)notice='No encontramos productos disponibles.';return}}await refresh()})});
+function notifyVerifiedAccount(){
+  if(verifiedEmail(user)){
+    void client.functions.invoke('verification-receipt').catch(()=>{});
+  }
+}
+
 async function signIn(identifier,password){
   const login=identifier.trim().toLowerCase();
   const email=login.includes('@')?login:accountEmail(login);
@@ -208,6 +214,7 @@ async function signIn(identifier,password){
   user=data.user;
   authMode='login';
   showVerificationReminder=!verifiedEmail(user);
+  notifyVerifiedAccount();
   await refresh();
 }
 
@@ -228,7 +235,7 @@ if(callback.has('code')||callback.has('error')||hash.has('error')){
   if(invite)cleanUrl.searchParams.set('invite',invite);
   history.replaceState(null,'',cleanUrl);
   if(error||callback.has('error')||hash.has('error'))notice='No pudimos confirmar el correo. Solicita un enlace nuevo en Cuenta.';
-  else if(verifiedEmail(user)){accountOpen=true;notice='Correo verificado.';}
+  else if(verifiedEmail(user)){accountOpen=true;notice='Correo verificado.';notifyVerifiedAccount();}
 }
 if(user)try{await refresh()}catch(e){notice=e.message}client.auth.onAuthStateChange((event,session)=>{const next=session?.user??null;if(next?.id===user?.id){user=next;return;}user=next;accountOpen=false;exchange=null;selected=null;groups=[];products=[];setTimeout(()=>run(async()=>{if(user)await refresh()}),0)})}render();if(import.meta.env.PROD&&'serviceWorker'in navigator)navigator.serviceWorker.register('/sw.js').catch(console.error);
 

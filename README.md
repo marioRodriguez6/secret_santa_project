@@ -36,3 +36,11 @@ The original synthetic username address cannot receive mail. The database
 blocks replacing an already verified address and blocks password changes on
 accounts without a verified, non-synthetic address. Store SMTP credentials
 in Supabase Auth settings.
+
+## Email verification receipt
+
+Deploy `verification-receipt` with gateway JWT verification disabled. The function
+validates the user token with Supabase Auth and sends only to the authenticated
+account's verified address. Add `BREVO_RECEIPT_API_KEY` (a Brevo API key) and
+`BREVO_RECEIPT_SENDER` (the verified Brevo sender address) as Supabase Edge Function
+secrets. The receipt is optional and does not block verification or login.
