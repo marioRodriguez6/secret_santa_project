@@ -19,3 +19,14 @@ On Vercel, use the Vite framework and set the two variables from `.env.example` 
 ## SIMAN search
 
 Product search uses SIMAN El Salvador's public storefront catalog. Stock and prices can change. The app provides external search links and manual wishlist entry when the catalog is unavailable.
+
+
+## Google sign-in
+
+Create a Google OAuth web application. Register the project callback URL
+`https://bbywysekjkokfrhhptej.supabase.co/auth/v1/callback` as an authorized redirect URI.
+In Supabase Auth, enable the Google provider and enter the OAuth client ID and client secret there.
+Set the Auth Site URL to `https://mi-santa-secreto.vercel.app/` and allow that exact URL as a redirect.
+Keep the client secret out of Git, Vercel frontend environment variables, and client code.
+The app uses PKCE and keeps Google provider tokens out of persistent browser storage.
+Username accounts use a separate identity, so a new Google sign-in does not inherit older exchanges.
