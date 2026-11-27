@@ -22,7 +22,41 @@
 .search-help { margin: 0; padding: 0; width: 28px; height: 28px; border-radius: 50%; background: #eee9df; color: #174638; }
 #catalog-help { margin: 0; }
 
-.exchange-delete { margin-top: .75rem; }
 .danger { color: #8c2736; background: #f8e5e6; }
 
 .ornament-tree { bottom: -14px; }
+
+.exchange-card-header, .exchange-card-title {
+  display: flex;
+  align-items: center;
+  gap: .5rem;
+}
+.exchange-card-title { flex: 1; min-width: 0; flex-wrap: wrap; }
+.exchange-card-title h2 { margin: 0; overflow-wrap: anywhere; }
+.draw-status { border-radius: 1rem; padding: .25rem .6rem; font-size: .75rem; font-weight: 700; }
+.draw-status-done { color: #185b35; background: #e3f1e5; }
+.draw-status-pending { color: #8c2736; background: #f8e5e6; }
+.exchange-trash {
+  flex-shrink: 0;
+  display: grid;
+  place-items: center;
+  width: 40px;
+  height: 40px;
+  margin: 0;
+  padding: 0;
+  color: #8c2736;
+  background: #f8e5e6;
+  font-size: 20px;
+}
+#delete-exchange-dialog {
+  width: min(28rem, calc(100% - 2rem));
+  max-height: calc(100% - 2rem);
+  border: 1px solid #e8e2d7;
+  border-radius: 18px;
+  padding: 20px;
+  color: #174638;
+}
+#delete-exchange-dialog h2 { overflow-wrap: anywhere; }
+#delete-exchange-dialog::backdrop { background: #14271db3; }
+.dialog-actions { display: flex; gap: .5rem; flex-wrap: wrap; justify-content: flex-end; }
+.dialog-actions button { margin: 0; }
