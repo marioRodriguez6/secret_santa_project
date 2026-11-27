@@ -32,7 +32,13 @@ Deno.serve(async (request) => {
       }
       body += decoder.decode(value, { stream: true });
     }
-    const { username, password } = JSON.parse(body + decoder.decode()) ?? {};
+    const { email, username, password } = JSON.parse(body + decoder.decode()) ?? {};
+    // Older clients can still register by username and add email later.
+    if (email !== undefined && (typeof email !== 'string' || email.length > 254 ||
+        !/^[^\s@]+@[^\s@]+[.][^\s@]+$/.test(email) || /[.]invalid$/i.test(email))) {
+      return reply('Ingresa un correo válido.', 400);
+    }
+
     if (typeof username !== 'string' || !/^[a-z0-9_-]{4,30}$/.test(username) ||
         typeof password !== 'string' || password.length < 12 ||
         new TextEncoder().encode(password).length > 72) {

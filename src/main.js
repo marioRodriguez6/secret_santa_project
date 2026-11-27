@@ -6,6 +6,7 @@ const esc=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&
 const safe=(s,https=false)=>{try{const u=new URL(s);return (https?u.protocol==='https:':['http:','https:'].includes(u.protocol))?u.href:''}catch{return ''}};
 const accountEmail=username=>username+'@mi-santa-secreto.invalid';
 let authMode='login',accountOpen=false;
+let registrationEmail='',showVerificationReminder=false;
 const verifiedEmail=user=>user?.email_confirmed_at&&user.email&&!/\.invalid$/i.test(user.email);
 const money=x=>x==null?'Sin precio':new Intl.NumberFormat('es-SV',{style:'currency',currency:'USD'}).format(x);
 let invite=new URLSearchParams(location.search).get('invite');
@@ -18,10 +19,34 @@ const btn=(label,action,cls='')=>`<button type="button" class="${cls}" data-acti
 const form=(id,inner,label)=>`<form id="${id}">${inner}<button type="submit">${label}</button></form>`;
 const field=(label,name,type='text',attrs='')=>`<label>${label}<input name="${name}" type="${type}" ${attrs}></label>`;
 const rpc=async(name,args={})=>{const {data,error}=await client.rpc(name,args);if(error)throw Error(error.message);return data};
-const shell=content=>`<header><div class="brand"><img class="logo" src="/icons/tree.png" width="26" height="26" alt=""> MI AMIGO SECRETO</div>${user?'<div class="account-nav">'+btn('Cuenta','account','ghost')+btn('Salir','logout','ghost')+'</div>':''}</header><main>${notice?`<div class="notice" role="status">${esc(notice)}</div>`:''}${content}</main>${exchange&&!accountOpen?`<nav>${[['home','Inicio'],['search','Buscar'],['wishlist','Mi lista'],['match','Mi Amigo secreto'],['family','Intercambio']].map(([id,label])=>`<button data-action="tab:${id}" class="${tab===id?'active':''}"><img src="/icons/${id}.png" width="28" height="28" alt="">${label}</button>`).join('')}</nav>`:''}`;
-function render(){if(!client){app.innerHTML=shell(heading('¡Casi listo!','Configura las variables de Supabase siguiendo el README.'));return}if(!user){app.innerHTML=shell(`<div class="hero intro"><h1>Navidad en familia.</h1><p>Un pequeño secreto, una gran ilusión.</p><img class="ornament ornament-tree" src="/icons/tree.png" width="145" height="145" alt=""></div><section>${heading(authMode==='register'?'Crea tu cuenta':'Inicia sesión',authMode==='register'?'Crea tu cuenta con un nombre de usuario. Puedes agregar y verificar tu correo después desde Cuenta.':'Usa tu usuario o correo verificado y tu contraseña.')}${form(authMode,(authMode==='register'
-  ?field('Usuario','username','text','required minlength="4" maxlength="30" pattern="[a-z0-9_\\-]{4,30}" autocomplete="username" autocapitalize="none" spellcheck="false" placeholder="Ej. mario155" aria-describedby="username-hint" title="Usa de 4 a 30 caracteres: letras minúsculas, números, guiones o guiones bajos."')+'<small id="username-hint">De 4 a 30 caracteres: letras minúsculas, números, guiones o guiones bajos.</small>'
-  :field('Usuario o correo','username','text','required autocomplete="username" autocapitalize="none" maxlength="254"'))+passwordField(authMode==='register'),authMode==='register'?'Crear cuenta':'Entrar')}${btn(authMode==='register'?'Ya tengo cuenta':'Crear una cuenta','auth-mode','secondary')}</section>`);return}if(accountOpen){renderAccount();return}if(!exchange){app.innerHTML=shell(`${heading('Mis intercambios')}${invite?`<section><h2>¡Estás invitado!</h2>${form('join',field('Tu nombre','name','text','required maxlength="80"'),'Unirme al intercambio')}</section>`:''}${groups.map(g=>`<section class="group"><h2>${esc(g.name)}</h2>${btn('Abrir','open:'+g.id)}</section>`).join('')}<section><h2>Crear intercambio</h2>${form('create',field('Nombre del intercambio','name','text','required maxlength="100" placeholder="Navidad en familia"')+field('Tu nombre','member','text','required maxlength="80"')+field('Presupuesto USD','budget','number','required min="0" max="99999999" step="0.01" value="30"')+field('Fecha','date','date','required value="2026-12-24"'),'Crear intercambio')}</section>`);return}
+const shell=content=>`<header><div class="brand"><img class="logo" src="/icons/tree.png" width="26" height="26" alt=""> MI AMIGO SECRETO</div>${user?'<div class="account-nav">'+btn('Cuenta','account','ghost '+(verifiedEmail(user)?'account-verified':'account-unverified'))+btn('Salir','logout','ghost')+'</div>':''}</header><main>${notice?`<div class="notice" role="status">${esc(notice)}</div>`:''}${content}</main>${exchange&&!accountOpen?`<nav>${[['home','Inicio'],['search','Buscar'],['wishlist','Mi lista'],['match','Mi Amigo secreto'],['family','Intercambio']].map(([id,label])=>`<button data-action="tab:${id}" class="${tab===id?'active':''}"><img src="/icons/${id}.png" width="28" height="28" alt="">${label}</button>`).join('')}</nav>`:''}`;
+function renderAuth(){
+  const registering=authMode==='register';
+  const username=field('Usuario','username','text','required minlength="4" maxlength="30" pattern="[a-z0-9_\\-]{4,30}" autocomplete="username" autocapitalize="none" spellcheck="false" placeholder="Ej. mario155" aria-describedby="username-hint"');
+  const fields=registering
+    ? field('Correo','email','email','required maxlength="254" autocomplete="email"')+username+'<small id="username-hint">Usa de 4 a 30 letras minúsculas, números, guiones o guiones bajos.</small>'
+    : field('Usuario o correo','username','text','required autocomplete="username" autocapitalize="none" maxlength="254"');
+  const trees=Array.from({length:12},()=>'<img src="/icons/tree.png" alt="">').join('');
+  app.innerHTML=shell(`<div class="falling-trees" aria-hidden="true">${trees}</div><section class="auth-card">
+    ${heading(registering?'Crea tu cuenta':'Inicia sesión')}
+    ${form(authMode,fields+passwordField(registering),registering?'Crear cuenta':'Entrar')}
+    ${btn(registering?'Ya tengo cuenta':'Crear una cuenta','auth-mode','secondary')}
+  </section>`);
+}
+
+function render(){
+  renderPage();
+  if(showVerificationReminder&&user&&!verifiedEmail(user)){
+    app.insertAdjacentHTML('beforeend',`<dialog class="verification-dialog" aria-labelledby="verification-reminder">
+      <p id="verification-reminder">Si quieres cambiar tu contraseña, tendrás que verificar tu cuenta.</p>
+      <div class="dialog-actions">${btn('Entendido','dismiss-verification','secondary')}${btn('Ir a Cuenta','account')}</div>
+    </dialog>`);
+    app.querySelector('.verification-dialog').showModal();
+  }
+  showVerificationReminder=false;
+}
+
+function renderPage(){if(!client){app.innerHTML=shell(heading('¡Casi listo!','Configura las variables de Supabase siguiendo el README.'));return}if(!user){renderAuth();return}if(accountOpen){renderAccount();return}if(!exchange){app.innerHTML=shell(`${heading('Mis intercambios')}${invite?`<section><h2>¡Estás invitado!</h2>${form('join',field('Tu nombre','name','text','required maxlength="80"'),'Unirme al intercambio')}</section>`:''}${groups.map(g=>`<section class="group"><h2>${esc(g.name)}</h2>${btn('Abrir','open:'+g.id)}</section>`).join('')}<section><h2>Crear intercambio</h2>${form('create',field('Nombre del intercambio','name','text','required maxlength="100" placeholder="Navidad en familia"')+field('Tu nombre','member','text','required maxlength="80"')+field('Presupuesto USD','budget','number','required min="0" max="99999999" step="0.01" value="30"')+field('Fecha','date','date','required value="2026-12-24"'),'Crear intercambio')}</section>`);return}
 const me=exchange.members.find(m=>m.id===user.id),recipient=exchange.members.find(m=>m.id===exchange.recipient),mine=exchange.gifts.filter(g=>g.user_id===user.id);
 let body='';if(tab==='home'){const days=Math.max(0,Math.ceil((new Date(exchange.date+'T00:00:00-06:00')-Date.now())/86400000));body=`${heading('¡Hola, '+esc(me?.name)+'!','Esta Navidad, regalemos momentos especiales.')}<div class="hero"><h2>${esc(exchange.name)}</h2><div class="count">${days}<small> días</small></div><p>🎄 ${esc(exchange.date)} · ${money(exchange.budget)}</p><span class="ornament">❄</span></div><section><h2>Tu amigo secreto</h2><p>${exchange.drawn?'¡Tu asignación está lista!':'El sorteo todavía no se ha realizado.'}</p>${btn('Descubrir mi persona','tab:match')}</section><section><h2>Tu lista de deseos</h2><p>${mine.length} regalos agregados</p>${btn('Explorar regalos','tab:search','secondary')}</section>`}
 if(tab==='wishlist')body=heading('Mi lista de deseos','Agrega regalos de cualquier tienda.')+giftList(mine,true)+`<section><h2>Agregar por enlace</h2>${giftForm()}</section>`;
@@ -57,7 +82,7 @@ function renderAccount(){
   const currentPassword=field('Contraseña actual','current','password','required autocomplete="current-password"');
   const details=hasVerifiedEmail
     ? `<p>Correo verificado: <strong>${esc(user.email)}</strong></p>`+form('account-password',currentPassword+field('Nueva contraseña','password','password','required minlength="12" maxlength="72" autocomplete="new-password"'),'Cambiar contraseña')
-    : '<p>Verifica tu correo para usarlo al iniciar sesión y habilitar el cambio de contraseña.</p>'+form('account-email',field('Correo electrónico','email','email','required maxlength="254" autocomplete="email"')+currentPassword,'Enviar enlace de verificación');
+    : '<p>Verifica tu correo para usarlo al iniciar sesión y habilitar el cambio de contraseña.</p>'+form('account-email',field('Correo electrónico','email','email',`required maxlength="254" autocomplete="email" value="${esc(user.new_email||registrationEmail)}"`)+currentPassword,'Enviar enlace de verificación');
   app.innerHTML=shell(heading('Mi cuenta')+`<section>${details}</section>`+btn('Volver','account-back','secondary'));
 }
 
@@ -74,6 +99,7 @@ app.addEventListener('click',e=>{const b=e.target.closest('[data-action]');if(!b
   b.setAttribute('aria-label',visible?'Ocultar contraseña':'Mostrar contraseña');
   return;
 }
+if(a==='dismiss-verification'){app.querySelector('.verification-dialog').close();return;}
 if(a==='account'||a==='account-back'){
   if(!busy&&user){accountOpen=a==='account';notice='';render();}
   return;
@@ -125,7 +151,7 @@ if(a==='delete-exchange'){
   await refresh();
   return;
 }
-if(a==='logout'){const {error}=await client.auth.signOut();if(error)throw error;user=null;exchange=null;selected=null;groups=[];products=[];accountOpen=false;return}if(a==='copy'){await navigator.clipboard.writeText(inviteLink());notice='Invitación copiada.';return}if(a==='groups'){selected=null;exchange=null;tab='home';return}if(a==='open'){selected=x;tab='home';await refresh();return}if(a==='reload'){await refresh();return}if(a==='kick'||a==='leave'){
+if(a==='logout'){const {error}=await client.auth.signOut();if(error)throw error;user=null;exchange=null;selected=null;groups=[];products=[];accountOpen=false;registrationEmail='';return}if(a==='copy'){await navigator.clipboard.writeText(inviteLink());notice='Invitación copiada.';return}if(a==='groups'){selected=null;exchange=null;tab='home';return}if(a==='open'){selected=x;tab='home';await refresh();return}if(a==='reload'){await refresh();return}if(a==='kick'||a==='leave'){
   const leaving=a==='leave';
   const member=leaving?user.id:x;
   if(!confirm(leaving?'¿Salir del intercambio? Se eliminará tu lista de deseos.':'¿Quitar a este participante? Se eliminará su lista de deseos.'))return;
@@ -136,23 +162,34 @@ if(a==='logout'){const {error}=await client.auth.signOut();if(error)throw error;
   return;
 }
 if(a==='draw'){await refresh();if(!selected||!confirm('¿Realizar el sorteo definitivo?'))return;await rpc('draw_exchange',{p_id:selected});tab='match'}if(a==='delete'){if(!confirm('¿Eliminar este regalo?'))return;await rpc('delete_gift',{p_gift:x})}if(a==='remove')await rpc('set_exclusion',{p_id:selected,p_giver:x,p_recipient:y,p_enabled:false});if(a==='product'){const p=products[Number(x)];await rpc('add_gift',{p_id:selected,p_name:p.name,p_url:p.url,p_price:p.price,p_note:'',p_image:p.image});notice='Regalo guardado.'}await refresh()})});
-app.addEventListener('submit',e=>{e.preventDefault();const f=e.target,d=Object.fromEntries(new FormData(f));run(async()=>{switch(f.id){case 'register':{const {error}=await client.functions.invoke('register',{body:{username:d.username,password:d.password}});if(error){const detail=await error.context?.json?.().catch(()=>null);throw Error(detail?.error||'No se pudo crear la cuenta.');}} // Fall through to sign in after registration.
-case 'login':{
-  const login=d.username.trim().toLowerCase();
-  const email=login.includes('@')?login:accountEmail(login);
-  const {data,error}=await client.auth.signInWithPassword({email,password:d.password});
-  if(error)throw Error('Los datos de acceso no son correctos.');
-  user=data.user;authMode='login';await refresh();return;
+app.addEventListener('submit',e=>{e.preventDefault();const f=e.target,d=Object.fromEntries(new FormData(f));run(async()=>{switch(f.id){case 'register':{
+  const email=d.email.trim().toLowerCase();
+  if(/\.invalid$/i.test(email))throw Error('Ingresa un correo válido.');
+  const {error}=await client.functions.invoke('register',{body:{email,username:d.username,password:d.password}});
+  if(error){
+    const detail=await error.context?.json?.().catch(()=>null);
+    throw Error(detail?.error||'No se pudo crear la cuenta.');
+  }
+  await signIn(d.username,d.password);
+  registrationEmail=email;
+  try{
+    await sendVerification(email);
+  }catch{
+    notice='Tu cuenta está lista. Puedes usarla y volver a solicitar la verificación desde Cuenta.';
+  }
+  return;
 }
+case 'login':
+  await signIn(d.username,d.password);
+  return;
 case 'account-email':{
   if(verifiedEmail(user))throw Error('Tu correo ya está verificado.');
   const email=d.email.trim().toLowerCase();
   if(/\.invalid$/i.test(email))throw Error('Ingresa un correo válido.');
   const {error:loginError}=await client.auth.signInWithPassword({email:user.email,password:d.current});
   if(loginError)throw Error('La contraseña actual no es correcta.');
-  const {error}=await client.auth.updateUser({email},{emailRedirectTo:location.origin+'/'});
-  if(error)throw Error('No pudimos enviar el correo de verificación. Intenta más tarde.');
-  notice='Revisa tu correo y abre el enlace en este mismo navegador. Después de verificarlo, entra con tu correo y tu contraseña.';
+  registrationEmail=email;
+  await sendVerification(email);
   return;
 }
 case 'account-password':{
@@ -163,12 +200,29 @@ case 'account-password':{
   notice='Contraseña actualizada.';
   return;
 }case 'join':selected=await rpc('join_exchange',{p_invite:invite,p_name:d.name});history.replaceState(null,'',location.pathname);invite=null;break;case 'create':selected=await rpc('create_exchange',{p_name:d.name,p_budget:Number(d.budget),p_date:d.date,p_member:d.member});break;case 'gift':if(!safe(d.url))throw Error('Usa un enlace http o https válido.');await rpc('add_gift',{p_id:selected,p_name:d.name,p_url:d.url,p_price:d.price===''?null:Number(d.price),p_note:d.note});tab='wishlist';notice='Regalo guardado.';break;case 'exclude':await rpc('set_exclusion',{p_id:selected,p_giver:d.giver,p_recipient:d.recipient,p_enabled:true});break;case 'search':search=d.query;products=[];page=0;{const {data,error}=await client.functions.invoke('catalog',{body:{query:search}});if(error||data?.error){notice='El catálogo no está disponible. Usa los enlaces de tiendas o agrega un producto manualmente.';return}products=data.products||[];if(!products.length)notice='No encontramos productos disponibles.';return}}await refresh()})});
+async function signIn(identifier,password){
+  const login=identifier.trim().toLowerCase();
+  const email=login.includes('@')?login:accountEmail(login);
+  const {data,error}=await client.auth.signInWithPassword({email,password});
+  if(error)throw Error('Los datos de acceso no son correctos.');
+  user=data.user;
+  authMode='login';
+  showVerificationReminder=!verifiedEmail(user);
+  await refresh();
+}
+
+async function sendVerification(email){
+  const {error}=await client.auth.updateUser({email},{emailRedirectTo:location.origin+'/'});
+  if(error)throw Error('No pudimos enviar el correo de verificación. Intenta más tarde.');
+  notice='Revisa tu correo y abre el enlace en este mismo navegador. Después de verificarlo, entra con tu correo y tu contraseña.';
+}
+
 async function start(){if(url&&key){
+const callback=new URLSearchParams(location.search);
+const hash=new URLSearchParams(location.hash.slice(1));
 client=createClient(url,key,{auth:{flowType:'pkce'}});
 const {data,error}=await client.auth.getSession();
 user=data.session?.user??null;
-const callback=new URLSearchParams(location.search);
-const hash=new URLSearchParams(location.hash.slice(1));
 if(callback.has('code')||callback.has('error')||hash.has('error')){
   const cleanUrl=new URL(location.pathname,location.origin);
   if(invite)cleanUrl.searchParams.set('invite',invite);
