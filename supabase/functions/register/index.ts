@@ -1,0 +1,62 @@
+import { createClient } from 'npm:@supabase/supabase-js@2';
+
+const headers = {
+  'Access-Control-Allow-Origin': '*',
+  'Access-Control-Allow-Headers': 'authorization, x-client-info, apikey, content-type',
+  'Access-Control-Allow-Methods': 'POST, OPTIONS',
+  'Cache-Control': 'no-store',
+  'Content-Type': 'application/json',
+};
+
+const reply = (error: string, status: number) =>
+  new Response(JSON.stringify({ error }), { status, headers });
+
+Deno.serve(async (request) => {
+  if (request.method === 'OPTIONS') return new Response(null, { headers });
+  if (request.method !== 'POST') return reply('Método inválido.', 405);
+
+  try {
+    // Bound the request before parsing it, including requests with no Content-Length.
+    const reader = request.body?.getReader();
+    if (!reader) return reply('Solicitud inválida.', 400);
+    const decoder = new TextDecoder();
+    let bytes = 0;
+    let body = '';
+    for (;;) {
+      const { value, done } = await reader.read();
+      if (done) break;
+      bytes += value.byteLength;
+      if (bytes > 1024) {
+        await reader.cancel();
+        return reply('Solicitud demasiado grande.', 413);
+      }
+      body += decoder.decode(value, { stream: true });
+    }
+    const { username, password } = JSON.parse(body + decoder.decode()) ?? {};
+    if (typeof username !== 'string' || !/^[a-z0-9_-]{4,30}$/.test(username) ||
+        typeof password !== 'string' || password.length < 12 ||
+        new TextEncoder().encode(password).length > 72) {
+      return reply('Usa un usuario de 4–30 caracteres y una contraseña de 12 caracteres o más (máximo 72 bytes).', 400);
+    }
+
+    const admin = createClient(
+      Deno.env.get('SUPABASE_URL')!,
+      Deno.env.get('SUPABASE_SERVICE_ROLE_KEY')!,
+    );
+    const { data: allowed, error: quotaError } = await admin.rpc('reserve_registration');
+    if (quotaError) return reply('El registro no está disponible. Intenta más tarde.', 503);
+    if (!allowed) return reply('Se alcanzó el límite de registros. Intenta más tarde.', 429);
+    const { error } = await admin.auth.admin.createUser({
+      email: username + '@mi-santa-secreto.invalid',
+      password,
+      email_confirm: true,
+    });
+    if (error?.code === 'email_exists' || error?.code === 'user_already_exists') {
+      return reply('Ese nombre de usuario ya está en uso.', 409);
+    }
+    if (error) return reply('El registro no está disponible. Intenta más tarde.', 503);
+    return new Response(JSON.stringify({ ok: true }), { status: 201, headers });
+  } catch {
+    return reply('Solicitud inválida.', 400);
+  }
+});
