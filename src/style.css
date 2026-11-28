@@ -145,3 +145,16 @@ main > .notice { position: relative; z-index: 1; }
 .account-delete-dialog { width: min(28rem, calc(100% - 2rem)); border: 1px solid #e8e2d7; border-radius: 18px; padding: 20px; color: #174638; }
 .account-delete-dialog::backdrop { background: #14271db3; }
 .account-delete-dialog button:disabled { opacity: .5; cursor: default; }
+
+.recovery-link { margin: .35rem 0; padding-left: 0; }
+.product-filters {
+  border-top: 1px solid #e8e2d7;
+  margin-top: .6rem;
+  padding-top: .75rem;
+  grid-template-columns: repeat(auto-fit, minmax(7rem, 1fr));
+}
+.product-filter-actions { grid-column: 1 / -1; }
+.product-filter-actions button { margin-top: 0; margin-bottom: 0; padding: 8px 12px; }
+.product-grid .product-brand { margin: 0 0 .25rem; font-size: .82rem; font-weight: 650; }
+.product-grid .product-description { margin: 0 0 .45rem; font-size: .82rem; overflow-wrap: anywhere; }
+.product-grid .product-price { margin-top: auto; padding-top: .25rem; font-weight: 650; }

@@ -1,4 +1,5 @@
 import {createClient} from '@supabase/supabase-js';
+import {filterProducts} from './product-filters.js';
 import './style.css';
 const app=document.querySelector('#app');
 const url=import.meta.env.VITE_SUPABASE_URL,key=import.meta.env.VITE_SUPABASE_ANON_KEY;
@@ -7,11 +8,16 @@ const safe=(s,https=false)=>{try{const u=new URL(s);return (https?u.protocol==='
 const accountEmail=username=>username+'@mi-santa-secreto.invalid';
 let authMode='login',accountOpen=false;
 let registrationEmail='',showVerificationReminder=false;
+const recoverySessionKey='amigo-secreto:password-recovery';
+let recoveryUserId=null;
 const verifiedEmail=user=>user?.email_confirmed_at&&user.email&&!/\.invalid$/i.test(user.email);
 const money=x=>x==null?'Sin precio':new Intl.NumberFormat('es-SV',{style:'currency',currency:'USD'}).format(x);
 let invite=new URLSearchParams(location.search).get('invite');
 const pageSizes=[5,10,15];
 let pageSize=5,page=0;
+const defaultProductFilters={audience:'',min:null,max:null};
+let productFilters=defaultProductFilters;
+const matchingProducts=()=>filterProducts(products,productFilters);
 let tabRefreshPending=false;
 let client,user,exchange,groups=[],tab='home',products=[],search='',busy=false,notice='',selected=null;
 const heading=(title,desc='')=>`<div class="heading"><h1>${title}</h1>${desc?`<p>${desc}</p>`:''}</div>`;
@@ -26,9 +32,17 @@ const rpc=async(name,args={})=>{
   if(error)throw Error(error.message);
   return data;
 };
-const shell=content=>`<header><div class="brand"><img class="logo" src="/icons/tree.png" width="26" height="26" alt=""> <span>Amigo Secreto <span aria-hidden="true">🎅</span></span></div>${user?'<div class="account-nav">'+btn('Cuenta','account','ghost '+(verifiedEmail(user)?'account-verified':'account-unverified'))+btn('Salir','logout','ghost')+'</div>':''}</header><main>${notice?`<div class="notice" role="status">${esc(notice)}</div>`:''}${content}</main>${exchange&&!accountOpen?`<nav>${[['home','Inicio'],['search','Buscar'],['wishlist','Mi lista'],['match','Mi Amigo secreto'],['family','Intercambio']].map(([id,label])=>`<button data-action="tab:${id}" class="${tab===id?'active':''}"><img src="/icons/${id}.png" width="28" height="28" alt="">${label}</button>`).join('')}</nav>`:''}`;
+const shell=(content,recovery=false)=>`<header><div class="brand"><img class="logo" src="/icons/tree.png" width="26" height="26" alt=""> <span>Amigo Secreto <span aria-hidden="true">🎅</span></span></div>${user&&!recovery?'<div class="account-nav">'+btn('Cuenta','account','ghost '+(verifiedEmail(user)?'account-verified':'account-unverified'))+btn('Salir','logout','ghost')+'</div>':''}</header><main>${notice?`<div class="notice" role="status">${esc(notice)}</div>`:''}${content}</main>${exchange&&!accountOpen&&!recovery?`<nav>${[['home','Inicio'],['search','Buscar'],['wishlist','Mi lista'],['match','Mi Amigo secreto'],['family','Intercambio']].map(([id,label])=>`<button data-action="tab:${id}" class="${tab===id?'active':''}"><img src="/icons/${id}.png" width="28" height="28" alt="">${label}</button>`).join('')}</nav>`:''}`;
 function renderAuth(){
   const registering=authMode==='register';
+  if(authMode==='recover'){
+    app.innerHTML=shell(`<section class="auth-card">
+      ${heading('Recupera tu contraseña','Usa el correo verificado de tu cuenta. Abre el enlace en el mismo navegador.')}
+      ${form('recover',field('Correo electrónico','email','email','required maxlength="254" autocomplete="email"'),'Enviar enlace')}
+      ${btn('Volver a iniciar sesión','back-to-login','ghost')}
+    </section>`);
+    return;
+  }
   const username=`<div class="search-label">
     <label for="register-username">Usuario</label>
     <button type="button" class="search-help" data-action="username-help" aria-label="Reglas del usuario" aria-expanded="false" aria-controls="username-hint">?</button>
@@ -41,7 +55,7 @@ function renderAuth(){
     : field('Usuario o correo','username','text','required autocomplete="username" autocapitalize="none" maxlength="254"');
   const switchMode=registering
     ? btn('Ya tengo cuenta','auth-mode','secondary')
-    : `<div class="auth-divider">o</div><div class="auth-switch"><span>Si no tienes cuenta</span>${btn('Crear una cuenta','auth-mode','secondary')}</div>`;
+    : `${btn('¿Olvidaste tu contraseña?','open-recovery','ghost recovery-link')}<div class="auth-divider">o</div><div class="auth-switch"><span>Si no tienes cuenta</span>${btn('Crear una cuenta','auth-mode','secondary')}</div>`;
   const trees=Array.from({length:12},()=>'<img src="/icons/tree.png" alt="">').join('');
   app.innerHTML=shell(`<div class="falling-trees" aria-hidden="true">${trees}</div><section class="auth-card">
     ${heading(registering?'Crea tu cuenta':'Inicia sesión')}
@@ -51,7 +65,14 @@ function renderAuth(){
 }
 
 function render(){
-  renderPage();
+  if(recoveryUserId&&user?.id===recoveryUserId){
+    app.innerHTML=shell(`<section class="auth-card">
+      ${heading('Elige una nueva contraseña')}
+      ${form('reset-password',passwordField(true,'Nueva contraseña')+
+        field('Confirmar contraseña','confirmation','password','required minlength="12" maxlength="72" autocomplete="new-password"'),'Guardar contraseña')}
+      ${btn('Cancelar','cancel-recovery','ghost')}
+    </section>`,true);
+  }else renderPage();
   if(showVerificationReminder&&user&&!verifiedEmail(user)){
     app.insertAdjacentHTML('beforeend',`<dialog class="verification-dialog" aria-labelledby="verification-reminder">
       <p id="verification-reminder">Si quieres cambiar tu contraseña, tendrás que verificar tu cuenta.</p>
@@ -68,14 +89,7 @@ const me=exchange.members.find(m=>m.id===user.id),recipient=exchange.members.fin
 let body='';if(tab==='home'){const days=Math.max(0,Math.ceil((new Date(exchange.date+'T00:00:00-06:00')-Date.now())/86400000));body=`${heading('¡Hola, '+esc(me?.name)+'!','Esta Navidad, regalemos momentos especiales.')}<div class="hero"><h2>${esc(exchange.name)}</h2><div class="count">${days}<small> días</small></div><p>🎄 ${esc(exchange.date)} · ${money(exchange.budget)}</p><span class="ornament">❄</span></div><section><h2>Tu amigo secreto</h2><p>${exchange.drawn?'¡Tu asignación está lista!':'El sorteo todavía no se ha realizado.'}</p>${btn('Descubrir mi persona','tab:match')}</section><section><h2>Tu lista de deseos</h2><p>${mine.length} regalos agregados</p>${btn('Explorar regalos','tab:search','secondary')}</section>`}
 if(tab==='wishlist')body=heading('Mi lista de deseos','Agrega regalos de cualquier tienda.')+giftList(mine,true)+`<section><h2>Agregar por enlace</h2>${giftForm()}</section>`;
 if(tab==='match')body=heading('Mi Amigo secreto')+`<div class="hero"><h2>${recipient?'🎁 '+esc(recipient.name):'El misterio continúa'}</h2><p>${recipient?'¡No reveles el secreto!':'Espera a que el organizador realice el sorteo.'}</p></div>`+(recipient?'<h2>Su lista de deseos</h2>'+giftList(exchange.gifts.filter(g=>g.user_id===recipient.id),false):'');
-if(tab==='search'){
-const first=page*pageSize;
-const pageCount=Math.ceil(products.length/pageSize);
-const pageSizeControls=products.length?`<div class="result-sizes" role="group" aria-label="Productos por página" id="product-results-start" tabindex="-1">${pageSizes.map(size=>`<button type="button" data-action="product-size:${size}" aria-pressed="${size===pageSize}" aria-label="${size} productos por página">${size}</button>`).join('')}</div>`:'';
-const pageButtons=pageCount>1?`<div class="result-navigation" role="group" aria-label="Páginas de resultados"><button type="button" data-action="product-prev" ${page===0?'disabled':''}>‹ Anterior</button><button type="button" data-action="product-next" ${page+1>=pageCount?'disabled':''}>Siguiente ›</button></div>`:'';
-
-body=heading('Encuentra tu regalo','Busca productos de SIMAN o explora otras tiendas.')+`<section>${form('search',`<div class="search-label"><label for="catalog-query">¿Qué estás buscando?</label><button class="search-help" type="button" data-action="search-help" aria-label="Ayuda sobre la búsqueda" aria-expanded="false" aria-controls="catalog-help">?</button></div><p id="catalog-help" hidden>Si no encuentras lo que buscas en SIMAN, búscalo en otra tienda y pega el enlace en «Agregar desde cualquier tienda».</p><input id="catalog-query" name="query" type="search" required minlength="2" maxlength="100" value="${esc(search)}">`,'Buscar en SIMAN')}<div class="stores">${[['RadioShack','https://www.radioshackla.com/elsalvador/'],['Walmart','https://www.walmart.com.sv/']].map(([n,url])=>`<a class="store" href="${url}" target="_blank" rel="noopener noreferrer">${n} ↗</a>`).join('')}</div></section>${pageSizeControls}${products.length?`<div class="product-grid">${products.slice(first,first+pageSize).map((p,i)=>`<article>${safe(p.image,true)?`<img loading="lazy" referrerpolicy="no-referrer" src="${esc(safe(p.image,true))}" alt="">`:''}<h3>${esc(p.name)}</h3><p>${money(p.price)}</p>${btn('♡ Guardar','product:'+(first+i))}<a href="${esc(safe(p.url))}" target="_blank" rel="noopener noreferrer">Ver tienda</a></article>`).join('')}</div>`:''}${pageButtons}<section><h2>Agregar desde cualquier tienda</h2>${giftForm()}</section>`;
-}
+if(tab==='search')body=renderSearch();
 if(tab==='family'){
 const status=exchange.drawn?'Sorteo realizado':'Sorteo no realizado';
 const deleteButton=exchange.admin?`<button type="button" class="exchange-trash" data-action="open-delete-exchange" aria-label="Eliminar intercambio"><span aria-hidden="true">🗑</span></button>`:'';
@@ -89,9 +103,41 @@ body=heading('Intercambio')+`<section><div class="exchange-card-header"><div cla
 </dialog>`:'');
 }
 app.innerHTML=shell(body);}
-function passwordField(registering){
+function renderSearch(){
+  const matches=matchingProducts();
+  const first=page*pageSize;
+  const pageCount=Math.ceil(matches.length/pageSize);
+  const hasAudience=products.some(product=>product.audience);
+  const audienceOptions=[['','Todos'],['men','Hombre'],['women','Mujer'],['unisex','Unisex']];
+  const filters=`<form id="product-filters" class="product-filters">
+    ${hasAudience?`<label>Para quién<select name="audience">${audienceOptions.map(([value,label])=>
+      `<option value="${value}" ${productFilters.audience===value?'selected':''}>${label}</option>`).join('')}</select></label>`:''}
+    ${field('Precio mín. (USD)','min','number',`min="0" step="0.01" inputmode="decimal" value="${productFilters.min??''}"`)}
+    ${field('Precio máx. (USD)','max','number',`min="0" step="0.01" inputmode="decimal" value="${productFilters.max??''}"`)}
+    <div class="product-filter-actions"><button type="submit" class="secondary">Aplicar filtros</button>
+      ${btn('Limpiar','clear-product-filters','ghost')}</div>
+  </form>`;
+  const pageSizeControls=matches.length?`<div class="result-sizes" role="group" aria-label="Productos por página" id="product-results-start" tabindex="-1">${pageSizes.map(size=>
+    `<button type="button" data-action="product-size:${size}" aria-pressed="${size===pageSize}" aria-label="${size} productos por página">${size}</button>`).join('')}</div>`:'';
+  const pageButtons=pageCount>1?`<div class="result-navigation" role="group" aria-label="Páginas de resultados">
+    <button type="button" data-action="product-prev" ${page===0?'disabled':''}>‹ Anterior</button>
+    <button type="button" data-action="product-next" ${page+1>=pageCount?'disabled':''}>Siguiente ›</button></div>`:'';
+  const results=matches.length?`<div class="product-grid">${matches.slice(first,first+pageSize).map(p=>`<article>
+    ${safe(p.image,true)?`<img loading="lazy" referrerpolicy="no-referrer" src="${esc(safe(p.image,true))}" alt="">`:''}
+    <h3>${esc(p.name)}</h3>
+    ${p.brand?`<p class="product-brand">${esc(p.brand)}</p>`:''}
+    ${p.description?`<p class="product-description">${esc(p.description)}</p>`:''}
+    <p class="product-price">${money(p.price)}</p>
+    ${btn('♡ Guardar','product:'+products.indexOf(p))}
+    <a href="${esc(safe(p.url))}" target="_blank" rel="noopener noreferrer">Ver tienda</a>
+  </article>`).join('')}</div>`:products.length?`<p role="status">Ningún resultado coincide con estos filtros.</p>`:'';
+  return heading('Encuentra tu regalo','Busca productos de SIMAN o explora otras tiendas.')+`<section>${form('search',`<div class="search-label"><label for="catalog-query">¿Qué estás buscando?</label><button class="search-help" type="button" data-action="search-help" aria-label="Ayuda sobre la búsqueda" aria-expanded="false" aria-controls="catalog-help">?</button></div><p id="catalog-help" hidden>Si no encuentras lo que buscas en SIMAN, búscalo en otra tienda y pega el enlace en «Agregar desde cualquier tienda».</p><input id="catalog-query" name="query" type="search" required minlength="2" maxlength="100" value="${esc(search)}">`,'Buscar en SIMAN')}<div class="stores">${[['RadioShack','https://www.radioshackla.com/elsalvador/'],['Walmart','https://www.walmart.com.sv/']].map(([n,url])=>`<a class="store" href="${url}" target="_blank" rel="noopener noreferrer">${n} ↗</a>`).join('')}</div>${products.length?filters:''}</section>${pageSizeControls}${results}${pageButtons}
+    <section><h2>Agregar desde cualquier tienda</h2>${giftForm()}</section>`;
+}
+
+function passwordField(registering,label='Contraseña'){
   const inputAttributes=registering?'minlength="12" maxlength="72" autocomplete="new-password"':'autocomplete="current-password"';
-  return `<label for="login-password">Contraseña</label><div class="password-input"><input id="login-password" name="password" type="password" required ${inputAttributes}><button type="button" data-action="password-visibility" aria-label="Mostrar contraseña" aria-pressed="false" aria-controls="login-password"><svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.7" aria-hidden="true"><path d="M2 12s3.6-6 10-6 10 6 10 6-3.6 6-10 6-10-6-10-6Z"/><circle cx="12" cy="12" r="2.5"/><path class="eye-slash" d="m4 4 16 16"/></svg></button></div>`;
+  return `<label for="login-password">${label}</label><div class="password-input"><input id="login-password" name="password" type="password" required ${inputAttributes}><button type="button" data-action="password-visibility" aria-label="Mostrar contraseña" aria-pressed="false" aria-controls="login-password"><svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.7" aria-hidden="true"><path d="M2 12s3.6-6 10-6 10 6 10 6-3.6 6-10 6-10-6-10-6Z"/><circle cx="12" cy="12" r="2.5"/><path class="eye-slash" d="m4 4 16 16"/></svg></button></div>`;
 }
 
 function renderAccount(){
@@ -177,6 +223,20 @@ app.addEventListener('click',e=>{const b=e.target.closest('[data-action]');if(!b
   b.setAttribute('aria-label',visible?'Ocultar contraseña':'Mostrar contraseña');
   return;
 }
+if((a==='open-recovery'||a==='back-to-login')&&!busy&&!user){
+  authMode=a==='open-recovery'?'recover':'login';
+  notice='';
+  render();
+  return;
+}
+if(a==='cancel-recovery'){
+  if(recoveryUserId&&user?.id===recoveryUserId)run(()=>finishPasswordRecovery(''));
+  return;
+}
+if(a==='clear-product-filters'){
+  if(!busy){productFilters=defaultProductFilters;page=0;render();}
+  return;
+}
 if(a==='dismiss-verification'){app.querySelector('.verification-dialog').close();return;}
 if(a==='open-delete-account'||a==='cancel-delete-account'){
   if(!busy&&user&&accountOpen){
@@ -205,7 +265,7 @@ if(a==='product-size'){
 }
 if(a==='product-prev'||a==='product-next'){
   if(busy)return;
-  page=Math.max(0,Math.min(Math.ceil(products.length/pageSize)-1,page+(a==='product-next'?1:-1)));
+  page=Math.max(0,Math.min(Math.ceil(matchingProducts().length/pageSize)-1,page+(a==='product-next'?1:-1)));
   render();
   app.querySelector('#product-results-start')?.focus();
   return;
@@ -259,7 +319,7 @@ if(a==='logout'){const {error}=await client.auth.signOut();if(error)throw error;
   await refresh();
   return;
 }
-if(a==='draw'){await refresh();if(!selected||!confirm('¿Realizar el sorteo definitivo?'))return;await rpc('draw_exchange',{p_id:selected});tab='match'}if(a==='delete'){if(!confirm('¿Eliminar este regalo?'))return;await rpc('delete_gift',{p_gift:x})}if(a==='remove')await rpc('set_exclusion',{p_id:selected,p_giver:x,p_recipient:y,p_enabled:false});if(a==='product'){const p=products[Number(x)];await rpc('add_gift',{p_id:selected,p_name:p.name,p_url:p.url,p_price:p.price,p_note:'',p_image:p.image});notice='Regalo guardado.'}await refresh()})});
+if(a==='draw'){await refresh();if(!selected||!confirm('¿Realizar el sorteo definitivo?'))return;await rpc('draw_exchange',{p_id:selected});tab='match'}if(a==='delete'){if(!confirm('¿Eliminar este regalo?'))return;await rpc('delete_gift',{p_gift:x})}if(a==='remove')await rpc('set_exclusion',{p_id:selected,p_giver:x,p_recipient:y,p_enabled:false});if(a==='product'){const p=products[Number(x)];await rpc('add_gift',{p_id:selected,p_name:p.name,p_url:p.url,p_price:p.price,p_note:[p.brand,p.description].filter(Boolean).join(' · ').slice(0,300),p_image:p.image});notice='Regalo guardado.'}await refresh()})});
 app.addEventListener('submit',e=>{e.preventDefault();const f=e.target,d=Object.fromEntries(new FormData(f));run(async()=>{switch(f.id){case 'register':{
   const email=d.email.trim().toLowerCase();
   if(/\.invalid$/i.test(email))throw Error('Ingresa un correo válido.');
@@ -276,6 +336,36 @@ app.addEventListener('submit',e=>{e.preventDefault();const f=e.target,d=Object.f
   }catch{
     notice='Tu cuenta está lista. Puedes usarla y volver a solicitar la verificación desde Cuenta.';
   }
+  return;
+}
+case 'product-filters':{
+  const min=d.min===''?null:Number(d.min);
+  const max=d.max===''?null:Number(d.max);
+  if((min!==null&&(!Number.isFinite(min)||min<0))||(max!==null&&(!Number.isFinite(max)||max<0))){
+    throw Error('Ingresa un rango de precios válido.');
+  }
+  if(min!==null&&max!==null&&min>max)throw Error('El precio mínimo no puede superar al máximo.');
+  productFilters={audience:d.audience||'',min,max};
+  page=0;
+  return;
+}
+case 'recover':{
+  if(authMode!=='recover'||user)return;
+  const email=d.email.trim().toLowerCase();
+  if(/\.invalid$/i.test(email))throw Error('Ingresa el correo verificado de tu cuenta.');
+  const {error}=await client.auth.resetPasswordForEmail(email,{redirectTo:location.origin+'/'});
+  if(error&&error.code!=='user_not_found')throw Error('No pudimos enviar el enlace. Intenta más tarde.');
+  notice='Si el correo está verificado, recibirás un enlace para restablecer tu contraseña.';
+  return;
+}
+case 'reset-password':{
+  if(!recoveryUserId||user?.id!==recoveryUserId||!verifiedEmail(user))return;
+  if(d.password!==d.confirmation)throw Error('Las contraseñas no coinciden.');
+  if(d.password.length<12||new TextEncoder().encode(d.password).length>72)throw Error('Usa al menos 12 caracteres y un máximo de 72 bytes.');
+  const {error}=await client.auth.updateUser({password:d.password});
+  if(error?.code==='same_password')throw Error('Elige una contraseña diferente de la anterior.');
+  if(error)throw Error('No pudimos guardar la contraseña. Solicita un enlace nuevo si el actual venció.');
+  await finishPasswordRecovery('Contraseña actualizada. Inicia sesión con tu nueva contraseña.');
   return;
 }
 case 'login':
@@ -315,7 +405,7 @@ case 'account-password':{
   if(error)throw Error('No pudimos cambiar la contraseña. Revisa la contraseña actual e intenta de nuevo.');
   notice='Contraseña actualizada.';
   return;
-}case 'join':selected=await rpc('join_exchange',{p_invite:invite,p_name:d.name});clearInvite();break;case 'create':selected=await rpc('create_exchange',{p_name:d.name,p_budget:Number(d.budget),p_date:d.date,p_member:d.member});break;case 'gift':if(!safe(d.url))throw Error('Usa un enlace http o https válido.');await rpc('add_gift',{p_id:selected,p_name:d.name,p_url:d.url,p_price:d.price===''?null:Number(d.price),p_note:d.note});tab='wishlist';notice='Regalo guardado.';break;case 'exclude':if(!d.giver||!d.recipient||d.giver===d.recipient)throw Error('Elige a dos personas distintas para la exclusión.');await rpc('set_exclusion',{p_id:selected,p_giver:d.giver,p_recipient:d.recipient,p_enabled:true});break;case 'search':search=d.query;products=[];page=0;{const {data,error}=await client.functions.invoke('catalog',{body:{query:search}});if(error||data?.error){notice='El catálogo no está disponible. Usa los enlaces de tiendas o agrega un producto manualmente.';return}products=data.products||[];if(!products.length)notice='No encontramos productos disponibles.';return}}await refresh()})});
+}case 'join':selected=await rpc('join_exchange',{p_invite:invite,p_name:d.name});clearInvite();break;case 'create':selected=await rpc('create_exchange',{p_name:d.name,p_budget:Number(d.budget),p_date:d.date,p_member:d.member});break;case 'gift':if(!safe(d.url))throw Error('Usa un enlace http o https válido.');await rpc('add_gift',{p_id:selected,p_name:d.name,p_url:d.url,p_price:d.price===''?null:Number(d.price),p_note:d.note});tab='wishlist';notice='Regalo guardado.';break;case 'exclude':if(!d.giver||!d.recipient||d.giver===d.recipient)throw Error('Elige a dos personas distintas para la exclusión.');await rpc('set_exclusion',{p_id:selected,p_giver:d.giver,p_recipient:d.recipient,p_enabled:true});break;case 'search':search=d.query;products=[];page=0;{const {data,error}=await client.functions.invoke('catalog',{body:{query:search}});if(error||data?.error){notice='El catálogo no está disponible. Usa los enlaces de tiendas o agrega un producto manualmente.';return}products=data.products||[];if(!products.some(product=>product.audience))productFilters={...productFilters,audience:''};if(!products.length)notice='No encontramos productos disponibles.';return}}await refresh()})});
 function notifyVerifiedAccount(){
   if(verifiedEmail(user)){
     void client.functions.invoke('verification-receipt').catch(()=>{});
@@ -340,20 +430,71 @@ async function sendVerification(email){
   notice='Revisa tu correo y abre el enlace en este mismo navegador. Después de verificarlo, entra con tu correo y tu contraseña.';
 }
 
-async function start(){if(url&&key){
-const callback=new URLSearchParams(location.search);
-const hash=new URLSearchParams(location.hash.slice(1));
-client=createClient(url,key,{auth:{flowType:'pkce'}});
-const {data,error}=await client.auth.getSession();
-user=data.session?.user??null;
-if(callback.has('code')||callback.has('error')||hash.has('error')){
-  const cleanUrl=new URL(location.pathname,location.origin);
-  if(invite)cleanUrl.searchParams.set('invite',invite);
-  history.replaceState(null,'',cleanUrl);
-  if(error||callback.has('error')||hash.has('error'))notice='No pudimos confirmar el correo. Solicita un enlace nuevo en Cuenta.';
-  else if(verifiedEmail(user)){accountOpen=true;notice='Correo verificado.';notifyVerifiedAccount();}
+async function finishPasswordRecovery(message){
+  const {error}=await client.auth.signOut({scope:'local'});
+  if(error)throw Error('No pudimos cerrar la sesión. Intenta de nuevo.');
+  sessionStorage.removeItem(recoverySessionKey);
+  recoveryUserId=null;
+  user=null;
+  authMode='login';
+  notice=message;
 }
-if(user)try{await refresh()}catch(e){notice=e.message}client.auth.onAuthStateChange((event,session)=>{const next=session?.user??null;if(next?.id===user?.id){user=next;return;}user=next;accountOpen=false;exchange=null;selected=null;groups=[];products=[];setTimeout(()=>run(async()=>{if(user)await refresh()}),0)})}render();if(import.meta.env.PROD&&'serviceWorker'in navigator)navigator.serviceWorker.register('/sw.js').catch(console.error);
 
+async function start(){
+  if(url&&key){
+    const callback=new URLSearchParams(location.search);
+    const hash=new URLSearchParams(location.hash.slice(1));
+    let initializing=true;
+    let recovered=false;
+    client=createClient(url,key,{auth:{flowType:'pkce',detectSessionInUrl:false}});
+    client.auth.onAuthStateChange((event,session)=>{
+      const next=session?.user??null;
+      if(event==='PASSWORD_RECOVERY'&&verifiedEmail(next)){
+        recovered=true;
+        sessionStorage.setItem(recoverySessionKey,next.id);
+      }
+      if(initializing)return;
+      if(event==='SIGNED_OUT'){
+        recoveryUserId=null;
+        sessionStorage.removeItem(recoverySessionKey);
+      }
+      if(next?.id===user?.id){user=next;return;}
+      user=next;
+      accountOpen=false;
+      exchange=null;
+      selected=null;
+      groups=[];
+      products=[];
+      productFilters=defaultProductFilters;
+      setTimeout(()=>run(async()=>{if(user&&!recoveryUserId)await refresh();}),0);
+    });
+
+    const code=callback.get('code');
+    const hasCallbackError=callback.has('error')||hash.has('error');
+    const callbackResult=code&&!hasCallbackError?await client.auth.exchangeCodeForSession(code):null;
+    const {data}=await client.auth.getSession();
+    user=data.session?.user??null;
+    const recoveryId=sessionStorage.getItem(recoverySessionKey);
+    recoveryUserId=verifiedEmail(user)&&recoveryId===user.id?recoveryId:null;
+    if(!recoveryUserId)sessionStorage.removeItem(recoverySessionKey);
+
+    if(code||hasCallbackError){
+      const cleanUrl=new URL(location.pathname,location.origin);
+      if(invite)cleanUrl.searchParams.set('invite',invite);
+      history.replaceState(null,'',cleanUrl);
+      if(callbackResult?.error||hasCallbackError){
+        notice='El enlace es inválido, venció o se abrió en otro navegador. Solicita uno nuevo.';
+      }else if(!recovered&&verifiedEmail(user)){
+        accountOpen=true;
+        notice='Correo verificado.';
+        notifyVerifiedAccount();
+      }
+    }
+
+    if(user&&!recoveryUserId)try{await refresh();}catch(error){notice=error.message;}
+    initializing=false;
+  }
+  render();
+  if(import.meta.env.PROD&&'serviceWorker'in navigator)navigator.serviceWorker.register('/sw.js').catch(console.error);
 }
 start().catch(error=>{notice=error.message;render()});
