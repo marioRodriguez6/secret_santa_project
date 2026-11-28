@@ -466,7 +466,11 @@ async function start(){
       groups=[];
       products=[];
       productFilters=defaultProductFilters;
-      setTimeout(()=>run(async()=>{if(user&&!recoveryUserId)await refresh();}),0);
+      if(!busy)setTimeout(()=>{
+        if(busy)return;
+        if(user&&!recoveryUserId)run(refresh);
+        else render();
+      },0);
     });
 
     const code=callback.get('code');
