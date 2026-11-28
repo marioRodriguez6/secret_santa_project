@@ -39,7 +39,7 @@ try {
       ];
       for (const [body, message] of duplicates) {
         const response = await anonymous.functions.invoke('register', { body });
-        assert.equal(response.error?.context?.status, 409);
+        assert.equal(response.error?.context?.status, 409, String(message) + " " + (response.error?.message ?? "accepted"));
         assert.match((await response.error.context.json()).error, message);
       }
       const rejected = await connect().auth.signInWithPassword({ email: loginEmail, password: password + 'wrong' });
