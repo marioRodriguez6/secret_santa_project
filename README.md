@@ -4,7 +4,7 @@ A Spanish-language Secret Santa PWA built with Vite and Supabase. The organizer 
 
 ## Accounts and installation
 
-Register with a username of 5–30 characters and a password of at least 12 characters. Email is optional. Use a password manager to save your username and password. Share invitation links only with the intended participants.
+Register with a username of 5–30 characters and a password of at least 12 characters. Email is optional. If another account has already reserved that username for login, registration issues a unique login with a suffix. Save the login shown during registration or in **Cuenta**. An exchange asks for a separate participant name, which must be unique within that exchange. Capitalization and extra whitespace do not distinguish participant names. Share invitation links only with the intended participants.
 
 On iPhone, open the app in Safari and select Share → Add to Home Screen. On Android, use your browser's install menu. Exchange activity requires an internet connection. The service worker offers an offline screen and caches public assets.
 

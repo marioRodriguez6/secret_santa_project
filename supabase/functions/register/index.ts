@@ -32,7 +32,7 @@ Deno.serve(async (request) => {
       }
       body += decoder.decode(value, { stream: true });
     }
-    const { email, username, password } = JSON.parse(body + decoder.decode()) ?? {};
+    const { email, username, password, allowDuplicateUsername } = JSON.parse(body + decoder.decode()) ?? {};
     // Email is optional. Accounts can verify an address later.
     if (email !== undefined && (typeof email !== 'string' || email.length > 254 ||
         !/^[^\s@]+@[^\s@]+[.][^\s@]+$/.test(email) || /[.]invalid$/i.test(email))) {
@@ -52,16 +52,32 @@ Deno.serve(async (request) => {
     const { data: allowed, error: quotaError } = await admin.rpc('reserve_registration');
     if (quotaError) return reply('El registro no está disponible. Intenta más tarde.', 503);
     if (!allowed) return reply('Se alcanzó el límite de registros. Intenta más tarde.', 429);
-    const { error } = await admin.auth.admin.createUser({
-      email: username.toLowerCase() + '@mi-santa-secreto.invalid',
-      password,
-      email_confirm: true,
-    });
-    if (error?.code === 'email_exists' || error?.code === 'user_already_exists') {
-      return reply('Ese nombre de usuario ya está en uso.', 409);
+    const preferredLogin = username.toLowerCase();
+    let login = preferredLogin;
+    for (let attempt = 0; attempt < 3; attempt++) {
+      const reservation = await admin.rpc('registration_login_reserved', { p_login: login });
+      if (reservation.error) return reply('El registro no está disponible. Intenta más tarde.', 503);
+      if (!reservation.data) {
+        const { error } = await admin.auth.admin.createUser({
+          email: login + '@mi-santa-secreto.invalid',
+          password,
+          email_confirm: true,
+          app_metadata: { login_id: login, registration_username: username },
+        });
+        if (!error) {
+          return new Response(JSON.stringify({ ok: true, login }), { status: 201, headers });
+        }
+        // A concurrent registration can claim the login after the availability check.
+        const conflict = await admin.rpc('registration_login_reserved', { p_login: login });
+        if (conflict.error || !conflict.data) {
+          return reply('El registro no está disponible. Intenta más tarde.', 503);
+        }
+      }
+      if (allowDuplicateUsername !== true) return reply('Ese nombre de usuario ya está en uso.', 409);
+      const suffix = crypto.randomUUID().replaceAll('-', '').slice(0, 12);
+      login = preferredLogin.slice(0, 17) + '-' + suffix;
     }
-    if (error) return reply('El registro no está disponible. Intenta más tarde.', 503);
-    return new Response(JSON.stringify({ ok: true }), { status: 201, headers });
+    return reply('No pudimos generar un usuario de acceso. Intenta otra vez.', 503);
   } catch {
     return reply('Solicitud inválida.', 400);
   }

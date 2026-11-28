@@ -20,14 +20,22 @@ try {
   assert.equal(invalidRegistration.error?.context?.status, 400);
 
   const accounts = [];
+  const sharedUsername = 'qa' + randomBytes(7).toString('hex');
   for (const label of ['Organizador', 'Ana', 'Luis', 'Externo']) {
     const client = connect();
-    const username = 'qa' + randomBytes(7).toString('hex');
-    const email = username + '@mi-santa-secreto.invalid';
+    const username = label === 'Organizador' || label === 'Ana'
+      ? sharedUsername
+      : 'qa' + randomBytes(7).toString('hex');
     const password = randomBytes(24).toString('hex');
-    expectData(await anonymous.functions.invoke('register', { body: { username, password } }));
+    const { login } = expectData(await anonymous.functions.invoke('register', {
+      body: { username, password, allowDuplicateUsername: true },
+    }));
+    if (label === 'Ana') assert.match(login, new RegExp('^' + sharedUsername + '-[a-f0-9]{12}$'));
+    else assert.equal(login, username);
+    const email = login + '@mi-santa-secreto.invalid';
     const { user } = expectData(await client.auth.signInWithPassword({ email, password }));
     ids.push(user.id);
+    assert.equal(user.app_metadata.registration_username, username);
     accounts.push({ client, id: user.id, label });
     if (label === 'Organizador') {
       const rejected = await connect().auth.signInWithPassword({ email, password: password + 'wrong' });
@@ -42,6 +50,11 @@ try {
   const view = (account) => account.client.rpc('exchange_view', { p_id: id });
   const draw = (account) => account.client.rpc('draw_exchange', { p_id: id });
   const { invite } = expectData(await view(owner));
+  const duplicateName = await ana.client.rpc('join_exchange', { p_invite: invite, p_name: '  oRGANIZADOR  ' });
+  assert.equal(duplicateName.error?.code, '23505');
+  expectData(await ana.client.rpc('create_exchange', {
+    p_name: 'Production QA second exchange', p_budget: 30, p_date: '2026-12-24', p_member: owner.label,
+  }));
   for (const account of [ana, luis]) {
     assert.equal(expectData(await account.client.rpc('join_exchange', { p_invite: invite, p_name: account.label })), id);
   }
