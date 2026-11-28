@@ -6,7 +6,7 @@ const esc=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&
 const safe=(s,https=false)=>{try{const u=new URL(s);return (https?u.protocol==='https:':['http:','https:'].includes(u.protocol))?u.href:''}catch{return ''}};
 const accountEmail=username=>username+'@mi-santa-secreto.invalid';
 let authMode='login',accountOpen=false;
-let registrationEmail='',showVerificationReminder=false,assignedLogin='';
+let registrationEmail='',showVerificationReminder=false;
 const verifiedEmail=user=>user?.email_confirmed_at&&user.email&&!/\.invalid$/i.test(user.email);
 const money=x=>x==null?'Sin precio':new Intl.NumberFormat('es-SV',{style:'currency',currency:'USD'}).format(x);
 let invite=new URLSearchParams(location.search).get('invite');
@@ -33,12 +33,12 @@ function renderAuth(){
     <label for="register-username">Usuario</label>
     <button type="button" class="search-help" data-action="username-help" aria-label="Reglas del usuario" aria-expanded="false" aria-controls="username-hint">?</button>
   </div>
-  <p id="username-hint" hidden>De 5 a 30 caracteres. Puedes usar letras de A a Z, números, guiones y guiones bajos. Si alguien ya eligió ese nombre, te daremos un usuario de acceso distinto.</p>
+  <p id="username-hint" hidden>De 5 a 30 caracteres. Puedes usar letras de A a Z, mayúsculas o minúsculas, números, guiones y guiones bajos. Evita espacios, tildes y otros símbolos.</p>
   <input id="register-username" name="username" type="text" required minlength="5" maxlength="30" pattern="[A-Za-z0-9_\\-]{5,30}" autocomplete="username" autocapitalize="none" spellcheck="false" placeholder="Ej. JohnDoe" aria-describedby="username-hint username-errors">
   <ul id="username-errors" class="username-errors" aria-live="polite" hidden></ul>`;
   const fields=registering
     ? field('Correo (opcional)','email','email','maxlength="254" autocomplete="email"')+username
-    : field('Usuario de acceso o correo','username','text','required autocomplete="username" autocapitalize="none" maxlength="254"');
+    : field('Usuario o correo','username','text','required autocomplete="username" autocapitalize="none" maxlength="254"');
   const switchMode=registering
     ? btn('Ya tengo cuenta','auth-mode','secondary')
     : `<div class="auth-divider">o</div><div class="auth-switch"><span>Si no tienes cuenta</span>${btn('Crear una cuenta','auth-mode','secondary')}</div>`;
@@ -54,7 +54,6 @@ function render(){
   renderPage();
   if(showVerificationReminder&&user&&!verifiedEmail(user)){
     app.insertAdjacentHTML('beforeend',`<dialog class="verification-dialog" aria-labelledby="verification-reminder">
-      ${assignedLogin?`<p>Tu usuario de acceso es <strong>${esc(assignedLogin)}</strong>. Guárdalo para iniciar sesión con tu contraseña. También lo encontrarás en Cuenta.</p>`:''}
       <p id="verification-reminder">Si quieres cambiar tu contraseña, tendrás que verificar tu cuenta.</p>
       <p>Si no agregaste un correo al registrarte, no podrás cambiar tu contraseña hasta agregarlo y verificarlo. Recuérdala bien.</p>
       <div class="dialog-actions">${btn('Entendido','dismiss-verification','secondary')}${btn('Ir a Cuenta','account')}</div>
@@ -62,7 +61,6 @@ function render(){
     app.querySelector('.verification-dialog').showModal();
   }
   showVerificationReminder=false;
-  assignedLogin='';
 }
 
 function renderPage(){if(!client){app.innerHTML=shell(heading('¡Casi listo!','Configura las variables de Supabase siguiendo el README.'));return}if(!user){renderAuth();return}if(accountOpen){renderAccount();return}if(!exchange){app.innerHTML=shell(`${heading('Mis intercambios')}${invite?`<section class="invite-card"><div class="exchange-card-header"><h2>¡Has sido invitado!</h2><button type="button" class="exchange-trash" data-action="discard-invite" aria-label="Rechazar invitación"><span aria-hidden="true">🗑</span></button></div>${form('join',field('Tu nombre','name','text','required maxlength="80"'),'Unirme al intercambio')}</section>`:''}${groups.map(g=>`<section class="group"><h2>${esc(g.name)}</h2>${btn('Abrir','open:'+g.id)}</section>`).join('')}<section><h2>Crear intercambio</h2>${form('create',field('Nombre del intercambio','name','text','required maxlength="100" placeholder="Navidad en familia"')+field('Tu nombre','member','text','required maxlength="80"')+field('Presupuesto USD','budget','number','required min="0" max="99999999" step="0.01" value="30"')+field('Fecha','date','date','class="exchange-date" required value="2026-12-24"'),'Crear intercambio')}</section>`);return}
@@ -98,14 +96,13 @@ function passwordField(registering){
 
 function renderAccount(){
   const hasVerifiedEmail=verifiedEmail(user);
-  const loginId=user.app_metadata?.login_id;
-  const registrationUsername=user.app_metadata?.registration_username;
-  const loginDetails=`${registrationUsername?`<p>Nombre de usuario <strong>${esc(registrationUsername)}</strong></p>`:''}
-    ${!hasVerifiedEmail&&loginId?`<p>Usuario de acceso <strong>${esc(loginId)}</strong></p>`:''}`;
+  const legacyLogin=user.app_metadata?.registration_username?.toLowerCase()!==user.app_metadata?.login_id
+    ? user.app_metadata?.login_id : '';
+  const loginDetails=legacyLogin&&!hasVerifiedEmail?`<p>Usuario de acceso <strong>${esc(legacyLogin)}</strong></p>`:'';
   const currentPassword=field('Contraseña actual','current','password','required autocomplete="current-password"');
   const details=hasVerifiedEmail
     ? `<p>Correo verificado: <strong>${esc(user.email)}</strong></p>`+form('account-password',currentPassword+field('Nueva contraseña','password','password','required minlength="12" maxlength="72" autocomplete="new-password"'),'Cambiar contraseña')
-    : '<p>Verifica tu correo para usarlo al iniciar sesión y habilitar el cambio de contraseña.</p>'+form('account-email',field('Correo electrónico','email','email',`required maxlength="254" autocomplete="email" value="${esc(user.new_email||registrationEmail)}"`)+currentPassword,'Enviar enlace de verificación');
+    : '<p>Verifica tu correo para usarlo al iniciar sesión y habilitar el cambio de contraseña.</p>'+form('account-email',field('Correo electrónico','email','email',`required maxlength="254" autocomplete="email" value="${esc(user.new_email||registrationEmail||user.app_metadata?.registration_email)}"`)+currentPassword,'Enviar enlace de verificación');
   app.innerHTML=shell(heading('Mi cuenta')+`<section>${loginDetails}${details}</section>
   <div class="account-actions">${btn('Volver','account-back','secondary')}${btn('Borrar mi cuenta','open-delete-account','danger')}</div>
   <dialog class="account-delete-dialog" aria-labelledby="delete-account-title" aria-describedby="delete-account-details">
@@ -266,14 +263,12 @@ if(a==='draw'){await refresh();if(!selected||!confirm('¿Realizar el sorteo defi
 app.addEventListener('submit',e=>{e.preventDefault();const f=e.target,d=Object.fromEntries(new FormData(f));run(async()=>{switch(f.id){case 'register':{
   const email=d.email.trim().toLowerCase();
   if(/\.invalid$/i.test(email))throw Error('Ingresa un correo válido.');
-  const {data,error}=await client.functions.invoke('register',{body:{email:email||undefined,username:d.username,password:d.password,allowDuplicateUsername:true}});
+  const {error}=await client.functions.invoke('register',{body:{email:email||undefined,username:d.username,password:d.password}});
   if(error){
     const detail=await error.context?.json?.().catch(()=>null);
     throw Error(detail?.error||'No se pudo crear la cuenta.');
   }
-  const login=data?.login||d.username;
-  await signIn(login,d.password);
-  if(login!==d.username.toLowerCase())assignedLogin=login;
+  await signIn(d.username,d.password);
   registrationEmail=email;
   if(!email)return;
   try{

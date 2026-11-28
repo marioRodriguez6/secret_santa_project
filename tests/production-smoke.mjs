@@ -20,25 +20,29 @@ try {
   assert.equal(invalidRegistration.error?.context?.status, 400);
 
   const accounts = [];
-  const sharedUsername = 'qa' + randomBytes(7).toString('hex');
+  const signupEmail = 'qa-' + randomBytes(8).toString('hex') + '@example.com';
   for (const label of ['Organizador', 'Ana', 'Luis', 'Externo']) {
     const client = connect();
-    const username = label === 'Organizador' || label === 'Ana'
-      ? sharedUsername
-      : 'qa' + randomBytes(7).toString('hex');
+    const username = 'qa' + randomBytes(7).toString('hex');
+    const email = label === 'Organizador' ? signupEmail : undefined;
     const password = randomBytes(24).toString('hex');
-    const { login } = expectData(await anonymous.functions.invoke('register', {
-      body: { username, password, allowDuplicateUsername: true },
-    }));
-    if (label === 'Ana') assert.match(login, new RegExp('^' + sharedUsername + '-[a-f0-9]{12}$'));
-    else assert.equal(login, username);
-    const email = login + '@mi-santa-secreto.invalid';
-    const { user } = expectData(await client.auth.signInWithPassword({ email, password }));
+    expectData(await anonymous.functions.invoke('register', { body: { username, password, email } }));
+    const loginEmail = username + '@mi-santa-secreto.invalid';
+    const { user } = expectData(await client.auth.signInWithPassword({ email: loginEmail, password }));
     ids.push(user.id);
-    assert.equal(user.app_metadata.registration_username, username);
     accounts.push({ client, id: user.id, label });
     if (label === 'Organizador') {
-      const rejected = await connect().auth.signInWithPassword({ email, password: password + 'wrong' });
+      assert.equal(user.email, loginEmail);
+      const duplicates = [
+        [{ username: username.toUpperCase(), password }, /usuario ya está en uso/],
+        [{ username: username + '-other', password, email: signupEmail.toUpperCase() }, /correo ya está vinculado/],
+      ];
+      for (const [body, message] of duplicates) {
+        const response = await anonymous.functions.invoke('register', { body });
+        assert.equal(response.error?.context?.status, 409);
+        assert.match((await response.error.context.json()).error, message);
+      }
+      const rejected = await connect().auth.signInWithPassword({ email: loginEmail, password: password + 'wrong' });
       assert.ok(rejected.error);
     }
   }
