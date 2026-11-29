@@ -33,14 +33,14 @@ function audience(value: unknown, title = false): 'men' | 'women' | 'unisex' | n
 
 const featureKeys = new Set(['material', 'color', 'capacidad', 'tamano', 'modelo', 'concentracion', 'contenido']);
 
-export function toProduct(record: CatalogRecord) {
+export function toProduct(record: CatalogRecord, origin = 'https://sv.siman.com') {
   const item = record.items?.find(item => item.sellers?.some(seller => (seller.commertialOffer?.AvailableQuantity ?? 0) > 0));
   const offer = item?.sellers?.find(seller => (seller.commertialOffer?.AvailableQuantity ?? 0) > 0)?.commertialOffer;
   if (!item || !offer || typeof record.productName !== 'string' || typeof record.link !== 'string') return null;
 
   let link: URL;
-  try { link = new URL(record.link, 'https://sv.siman.com'); } catch { return null; }
-  if (link.origin !== 'https://sv.siman.com' || link.username || link.password) return null;
+  try { link = new URL(record.link, origin); } catch { return null; }
+  if (link.origin !== origin || link.username || link.password) return null;
 
   const attributes = Object.entries(record);
   const gender = attributes.filter(([key]) => /^(?:genero|sexo|gender|para quien)$/.test(normalize(key)))

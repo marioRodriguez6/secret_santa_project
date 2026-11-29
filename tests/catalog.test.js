@@ -36,3 +36,13 @@ test('product filters combine inclusive price and explicit audience', () => {
   assert.deepEqual(filterProducts(products, { audience: '', min: null, max: 30 }), [products[0], products[3]]);
   assert.deepEqual(filterProducts(products, { audience: '', min: null, max: null }), products);
 });
+
+
+test('Walmart products keep the price, stock and links for the selected storefront', () => {
+  const walmart = 'https://www.walmart.com.sv';
+  const item = { ...record, productName: 'Café molido', link: '/cafe-molido/p' };
+  assert.equal(toProduct(item, walmart).url, walmart + item.link);
+  assert.equal(toProduct(item, walmart).price, 25);
+  assert.equal(toProduct({ ...item, items: [] }, walmart), null);
+  assert.equal(toProduct({ ...item, link: 'https://sv.siman.com/cafe/p' }, walmart), null);
+});

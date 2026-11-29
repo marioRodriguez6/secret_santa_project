@@ -15,6 +15,8 @@ const money=x=>x==null?'Sin precio':new Intl.NumberFormat('es-SV',{style:'curren
 let invite=new URLSearchParams(location.search).get('invite');
 const pageSizes=[5,10,15];
 let pageSize=5,page=0;
+const catalogStores={siman:'SIMAN',walmart:'Walmart'};
+let catalogStore='siman';
 const defaultProductFilters={audience:'',min:null,max:null};
 let productFilters=defaultProductFilters;
 const matchingProducts=()=>filterProducts(products,productFilters);
@@ -170,7 +172,8 @@ function renderSearch(){
     ${btn('♡ Guardar','product:'+products.indexOf(p))}
     <a href="${esc(safe(p.url))}" target="_blank" rel="noopener noreferrer">Ver tienda</a>
   </article>`).join('')}</div>`:products.length?`<p role="status">Ningún resultado coincide con estos filtros.</p>`:'';
-  return heading('Encuentra tu regalo','Busca productos de SIMAN o explora otras tiendas.')+`<section>${form('search',`<div class="search-label"><label for="catalog-query">¿Qué estás buscando?</label><button class="search-help" type="button" data-action="search-help" aria-label="Ayuda sobre la búsqueda" aria-expanded="false" aria-controls="catalog-help">?</button></div><p id="catalog-help" hidden>Si no encuentras lo que buscas en SIMAN, búscalo en otra tienda y pega el enlace en «Agregar desde cualquier tienda».</p><input id="catalog-query" name="query" type="search" required minlength="2" maxlength="100" value="${esc(search)}">`,'Buscar en SIMAN')}<div class="stores">${[['RadioShack','https://www.radioshackla.com/elsalvador/'],['Walmart','https://www.walmart.com.sv/']].map(([n,url])=>`<a class="store" href="${url}" target="_blank" rel="noopener noreferrer">${n} ↗</a>`).join('')}</div>${products.length?filters:''}</section>${pageSizeControls}${results}${pageButtons}
+  return heading('Encuentra tu regalo','Busca productos de SIMAN y Walmart El Salvador.')+`<section>${form('search',`<div class="search-label"><label for="catalog-query">¿Qué estás buscando?</label><button class="search-help" type="button" data-action="search-help" aria-label="Ayuda sobre la búsqueda" aria-expanded="false" aria-controls="catalog-help">?</button></div><p id="catalog-help" hidden>Si no encuentras el producto en el catálogo, pega el enlace de la tienda en «Agregar desde cualquier tienda».</p><input id="catalog-query" name="query" type="search" required minlength="2" maxlength="100" value="${esc(search)}"><label>Tienda<select name="store">${Object.entries(catalogStores).map(([id,name])=>
+      `<option value="${id}" ${catalogStore===id?'selected':''}>${name}</option>`).join('')}</select></label>`,'Buscar productos')}<div class="stores">${[['RadioShack','https://www.radioshackla.com/elsalvador/'],['Walmart','https://www.walmart.com.sv/']].map(([n,url])=>`<a class="store" href="${url}" target="_blank" rel="noopener noreferrer">${n} ↗</a>`).join('')}</div>${products.length?filters:''}</section>${pageSizeControls}${results}${pageButtons}
     <section><h2>Agregar desde cualquier tienda</h2>${giftForm()}</section>`;
 }
 
@@ -519,7 +522,22 @@ case 'account-password':{
   if(error)throw Error('No pudimos cambiar la contraseña. Revisa la contraseña actual e intenta de nuevo.');
   notice='Contraseña actualizada.';
   return;
-}case 'join':selected=await rpc('join_exchange',{p_invite:invite,p_name:d.name});clearInvite();break;case 'create':selected=await rpc('create_exchange',{p_name:d.name,p_budget:Number(d.budget),p_date:d.date,p_member:d.member});break;case 'gift':if(!safe(d.url))throw Error('Usa un enlace http o https válido.');await rpc('add_gift',{p_id:selected,p_name:d.name,p_url:d.url,p_price:d.price===''?null:Number(d.price),p_note:d.note});tab='wishlist';notice='Regalo guardado.';break;case 'exclude':if(!d.giver||!d.recipient||d.giver===d.recipient)throw Error('Elige a dos personas distintas para la exclusión.');await rpc('set_exclusion',{p_id:selected,p_giver:d.giver,p_recipient:d.recipient,p_enabled:true});break;case 'search':search=d.query;products=[];page=0;{const {data,error}=await client.functions.invoke('catalog',{body:{query:search}});if(error||data?.error){notice='El catálogo no está disponible. Usa los enlaces de tiendas o agrega un producto manualmente.';return}products=data.products||[];if(!products.some(product=>product.audience))productFilters={...productFilters,audience:''};if(!products.length)notice='No encontramos productos disponibles.';return}}await refresh()})});
+}case 'join':selected=await rpc('join_exchange',{p_invite:invite,p_name:d.name});clearInvite();break;case 'create':selected=await rpc('create_exchange',{p_name:d.name,p_budget:Number(d.budget),p_date:d.date,p_member:d.member});break;case 'gift':if(!safe(d.url))throw Error('Usa un enlace http o https válido.');await rpc('add_gift',{p_id:selected,p_name:d.name,p_url:d.url,p_price:d.price===''?null:Number(d.price),p_note:d.note});tab='wishlist';notice='Regalo guardado.';break;case 'exclude':if(!d.giver||!d.recipient||d.giver===d.recipient)throw Error('Elige a dos personas distintas para la exclusión.');await rpc('set_exclusion',{p_id:selected,p_giver:d.giver,p_recipient:d.recipient,p_enabled:true});break;case 'search':{
+  search=d.query;
+  catalogStore=d.store==='walmart'?'walmart':'siman';
+  products=[];
+  page=0;
+  const {data,error}=await client.functions.invoke('catalog',{body:{query:search,store:catalogStore}});
+  if(error||data?.error){
+    notice='El catálogo de '+catalogStores[catalogStore]+' no está disponible. Puedes abrir la tienda o agregar un enlace.';
+    return;
+  }
+  products=data.products||[];
+  if(!products.some(product=>product.audience))productFilters={...productFilters,audience:''};
+  if(!products.length)notice='No encontramos productos disponibles en '+catalogStores[catalogStore]+'.';
+  return;
+}}
+await refresh()})});
 function notifyVerifiedAccount(){
   if(verifiedEmail(user)){
     void client.functions.invoke('verification-receipt').catch(()=>{});

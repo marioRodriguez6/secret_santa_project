@@ -1,6 +1,11 @@
 import { createClient } from 'npm:@supabase/supabase-js@2';
 import { toProduct } from './product.ts';
 
+const stores = {
+  siman: { origin: 'https://sv.siman.com', label: 'SIMAN' },
+  walmart: { origin: 'https://www.walmart.com.sv', label: 'Walmart' },
+};
+
 const headers = {
   'Access-Control-Allow-Origin': '*',
   'Access-Control-Allow-Headers': 'authorization, x-client-info, apikey, content-type',
@@ -12,6 +17,7 @@ Deno.serve(async request => {
   if (request.method === 'OPTIONS') return new Response(null, { headers });
   if (request.method !== 'POST') return respond({ error: 'Método inválido' }, 405);
 
+  let store = stores.siman;
   try {
     const token = request.headers.get('Authorization')?.replace(/^Bearer /i, '');
     if (!token) return respond({ error: 'Inicia sesión' }, 401);
@@ -19,11 +25,13 @@ Deno.serve(async request => {
     const { data, error } = await client.auth.getUser(token);
     if (error || !data.user) return respond({ error: 'Inicia sesión' }, 401);
 
-    const { query } = await request.json();
+    const { query, store: storeId = 'siman' } = await request.json();
+    if (storeId !== 'siman' && storeId !== 'walmart') return respond({ error: 'Tienda inválida' }, 400);
+    store = stores[storeId];
     if (typeof query !== 'string' || query.trim().length < 2 || query.length > 100) {
       return respond({ error: 'Búsqueda inválida' }, 400);
     }
-    const url = new URL('https://sv.siman.com/api/catalog_system/pub/products/search');
+    const url = new URL('/api/catalog_system/pub/products/search', store.origin);
     url.searchParams.set('ft', query.trim());
     url.searchParams.set('_from', '0');
     url.searchParams.set('_to', '49');
@@ -35,8 +43,8 @@ Deno.serve(async request => {
     if (!response.ok) throw Error('Catálogo no disponible');
     const records = await response.json();
     if (!Array.isArray(records)) throw Error('Formato inesperado');
-    return respond({ products: records.map(toProduct).filter(Boolean) });
+    return respond({ products: records.map(record => toProduct(record, store.origin)).filter(Boolean) });
   } catch {
-    return respond({ error: 'No se pudo consultar SIMAN. Usa la búsqueda externa o agrega un enlace.' }, 502);
+    return respond({ error: 'No se pudo consultar '+store.label+'. Abre la tienda o agrega un enlace.' }, 502);
   }
 });
