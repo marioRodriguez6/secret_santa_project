@@ -47,7 +47,7 @@
   background: #f8e5e6;
   font-size: 20px;
 }
-#delete-exchange-dialog {
+#delete-exchange-dialog, #edit-exchange-dialog {
   width: min(28rem, calc(100% - 2rem));
   max-height: calc(100% - 2rem);
   border: 1px solid #e8e2d7;
@@ -56,7 +56,7 @@
   color: #174638;
 }
 #delete-exchange-dialog h2 { overflow-wrap: anywhere; }
-#delete-exchange-dialog::backdrop { background: #14271db3; }
+#delete-exchange-dialog::backdrop, #edit-exchange-dialog::backdrop { background: #14271db3; }
 .dialog-actions { display: flex; gap: .5rem; flex-wrap: wrap; justify-content: flex-end; }
 .dialog-actions button { margin: 0; }
 
@@ -158,3 +158,5 @@ main > .notice { position: relative; z-index: 1; }
 .product-grid .product-brand { margin: 0 0 .25rem; font-size: .82rem; font-weight: 650; }
 .product-grid .product-description { margin: 0 0 .45rem; font-size: .82rem; overflow-wrap: anywhere; }
 .product-grid .product-price { margin-top: auto; padding-top: .25rem; font-weight: 650; }
+
+#edit-exchange-dialog form .dialog-actions { margin-top: .5rem; }

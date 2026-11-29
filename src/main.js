@@ -19,6 +19,7 @@ const defaultProductFilters={audience:'',min:null,max:null};
 let productFilters=defaultProductFilters;
 const matchingProducts=()=>filterProducts(products,productFilters);
 let tabRefreshPending=false;
+let exchangeEdit=null;
 let client,user,exchange,groups=[],tab='home',products=[],search='',busy=false,notice='',selected=null;
 const heading=(title,desc='')=>`<div class="heading"><h1>${title}</h1>${desc?`<p>${desc}</p>`:''}</div>`;
 const btn=(label,action,cls='')=>`<button type="button" class="${cls}" data-action="${action}">${label}</button>`;
@@ -73,6 +74,8 @@ function render(){
       ${btn('Cancelar','cancel-recovery','ghost')}
     </section>`,true);
   }else renderPage();
+  const editDialog=app.querySelector('#edit-exchange-dialog');
+  if(editDialog&&exchangeEdit?.id===selected)editDialog.showModal();
   if(showVerificationReminder&&user&&!verifiedEmail(user)){
     app.insertAdjacentHTML('beforeend',`<dialog class="verification-dialog" aria-labelledby="verification-reminder">
       <p id="verification-reminder">Si quieres cambiar tu contraseña, tendrás que verificar tu cuenta.</p>
@@ -93,16 +96,46 @@ if(tab==='search')body=renderSearch();
 if(tab==='family'){
 const status=exchange.drawn?'Sorteo realizado':'Sorteo no realizado';
 const deleteButton=exchange.admin?`<button type="button" class="exchange-trash" data-action="open-delete-exchange" aria-label="Eliminar intercambio"><span aria-hidden="true">🗑</span></button>`:'';
-body=heading('Intercambio')+`<section><div class="exchange-card-header"><div class="exchange-card-title"><h2>${esc(exchange.name)}</h2><span class="draw-status ${exchange.drawn?'draw-status-done':'draw-status-pending'}">${status}</span></div>${deleteButton}</div><p>${money(exchange.budget)} · ${esc(exchange.date)}</p>${btn('Actualizar participantes','reload','secondary')}${exchange.members.map(m=>`<div class="member"><span class="avatar">${esc(m.name.slice(0,1).toUpperCase())}</span>${esc(m.name)} ${m.id===user.id?'<small> (Tú)</small>':''}${exchange.admin&&!exchange.drawn&&m.id!==user.id?btn('Quitar participante','kick:'+m.id,'secondary'):''}</div>`).join('')}</section>`+(exchange.admin&&!exchange.drawn?`<section><h2>Invitar a la familia</h2>${btn('Compartir por WhatsApp','invite')}${btn('Copiar invitación','copy','secondary')}</section><section><h2>Exclusiones</h2><p>Evita que una persona le regale a otra. Agrega ambas direcciones si es necesario.</p>${exclusionForm(exchange.members)}${exchange.exclusions.map(x=>`<div class="member">${esc(exchange.members.find(m=>m.id===x.giver)?.name)} → ${esc(exchange.members.find(m=>m.id===x.recipient)?.name)} ${btn('Quitar','remove:'+x.giver+':'+x.recipient,'secondary')}</div>`).join('')}</section><section><h2>Realizar sorteo</h2><p>Esta acción es definitiva. Confirma que todos se hayan unido.</p>${btn('Realizar sorteo','draw')}</section>`:'')+(!exchange.admin&&!exchange.drawn?`<section>${btn('Salir del intercambio','leave','secondary')}</section>`:'')+btn('Ver otros intercambios','groups','secondary')+(exchange.admin?`<dialog id="delete-exchange-dialog" aria-labelledby="delete-exchange-title" aria-describedby="delete-exchange-description">
+body=heading('Intercambio')+`<section><div class="exchange-card-header"><div class="exchange-card-title"><h2>${esc(exchange.name)}</h2><span class="draw-status ${exchange.drawn?'draw-status-done':'draw-status-pending'}">${status}</span></div>${deleteButton}</div><p>${money(exchange.budget)} · ${esc(exchange.date)}</p>${exchange.admin?btn('Editar intercambio','open-edit-exchange','secondary'):''}${btn('Actualizar participantes','reload','secondary')}${exchange.members.map(m=>`<div class="member"><span class="avatar">${esc(m.name.slice(0,1).toUpperCase())}</span>${esc(m.name)} ${m.id===user.id?'<small> (Tú)</small>':''}${exchange.admin&&!exchange.drawn&&m.id!==user.id?btn('Quitar participante','kick:'+m.id,'secondary'):''}</div>`).join('')}</section>`+(exchange.admin&&!exchange.drawn?`<section><h2>Invitar a la familia</h2>${btn('Compartir por WhatsApp','invite')}${btn('Copiar invitación','copy','secondary')}</section><section><h2>Exclusiones</h2><p>Evita que una persona le regale a otra. Agrega ambas direcciones si es necesario.</p>${exclusionForm(exchange.members)}${exchange.exclusions.map(x=>`<div class="member">${esc(exchange.members.find(m=>m.id===x.giver)?.name)} → ${esc(exchange.members.find(m=>m.id===x.recipient)?.name)} ${btn('Quitar','remove:'+x.giver+':'+x.recipient,'secondary')}</div>`).join('')}</section><section><h2>Realizar sorteo</h2><p>Esta acción es definitiva. Confirma que todos se hayan unido.</p>${btn('Realizar sorteo','draw')}</section>`:'')+(!exchange.admin&&!exchange.drawn?`<section>${btn('Salir del intercambio','leave','secondary')}</section>`:'')+btn('Ver otros intercambios','groups','secondary')+(exchange.admin?`<dialog id="delete-exchange-dialog" aria-labelledby="delete-exchange-title" aria-describedby="delete-exchange-description">
   <h2 id="delete-exchange-title">¿Estás seguro de querer eliminar el intercambio «${esc(exchange.name)}»?</h2>
   <p id="delete-exchange-description">También se eliminarán las listas de deseos y las asignaciones.</p>
   <div class="dialog-actions">
     <button type="button" class="secondary" data-action="cancel-delete-exchange" autofocus>Cancelar</button>
     ${btn('Eliminar','delete-exchange','danger')}
   </div>
-</dialog>`:'');
+</dialog>`+editExchangeDialog():'');
 }
 app.innerHTML=shell(body);}
+function editExchangeDialog(){
+  const draft=exchangeEdit?.id===selected?exchangeEdit:exchange;
+  return `<dialog id="edit-exchange-dialog" aria-labelledby="edit-exchange-title">
+    <h2 id="edit-exchange-title">Editar intercambio</h2>
+    ${exchangeEdit?.id===selected&&notice?`<p class="notice" role="alert">${esc(notice)}</p>`:''}
+    <form id="edit-exchange">
+      ${field('Presupuesto máximo (USD)','budget','number',`required min="0" max="99999999.99" step="0.01" inputmode="decimal" value="${esc(draft.budget)}"`)}
+      ${field('Fecha del intercambio','date','date',`class="exchange-date" required min="0001-01-01" max="9999-12-31" value="${esc(draft.date)}"`)}
+      <div class="dialog-actions">
+        ${btn('Cancelar','cancel-edit-exchange','secondary')}
+        <button type="submit">Guardar cambios</button>
+      </div>
+    </form>
+  </dialog>`;
+}
+
+function cancelExchangeEdit(){
+  if(busy)return;
+  exchangeEdit=null;
+  notice='';
+  render();
+  app.querySelector('[data-action="open-edit-exchange"]')?.focus();
+}
+
+app.addEventListener('cancel',event=>{
+  if(event.target.id!=='edit-exchange-dialog')return;
+  event.preventDefault();
+  cancelExchangeEdit();
+},true);
+
 function renderSearch(){
   const matches=matchingProducts();
   const first=page*pageSize;
@@ -313,6 +346,18 @@ if(a==='discard-invite'){
   }
   return;
 }
+if(a==='open-edit-exchange'){
+  if(!busy&&exchange?.admin){
+    notice='';
+    exchangeEdit={id:selected,budget:exchange.budget,date:exchange.date};
+    render();
+  }
+  return;
+}
+if(a==='cancel-edit-exchange'){
+  cancelExchangeEdit();
+  return;
+}
 if(a==='open-delete-exchange'){
   if(!busy&&exchange?.admin)app.querySelector('#delete-exchange-dialog').showModal();
   return;
@@ -365,6 +410,21 @@ app.addEventListener('submit',e=>{e.preventDefault();const f=e.target,d=Object.f
   }catch{
     notice='Tu cuenta está lista. Puedes usarla y volver a solicitar la verificación desde Cuenta.';
   }
+  return;
+}
+case 'edit-exchange':{
+  if(!exchange?.admin||!selected||!f.closest('dialog')?.open||exchangeEdit?.id!==selected)return;
+  const id=selected;
+  exchangeEdit={id,budget:d.budget,date:d.date};
+  const budget=Number(d.budget);
+  if(d.budget===''||!Number.isFinite(budget)||budget<0||budget>99999999.99){
+    throw Error('Ingresa un presupuesto válido en USD.');
+  }
+  if(!d.date)throw Error('Ingresa una fecha válida.');
+  await rpc('update_exchange_settings',{p_id:id,p_budget:budget,p_date:d.date});
+  exchangeEdit=null;
+  if(exchange?.id===id)exchange={...exchange,budget,date:d.date};
+  notice='Cambios guardados.';
   return;
 }
 case 'product-filters':{
