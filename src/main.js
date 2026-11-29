@@ -167,7 +167,36 @@ function renderAccount(){
 
 function giftForm(){return form('gift',field('Nombre','name','text','required maxlength="200"')+field('Enlace del producto','url','url','required maxlength="2048" placeholder="https://"')+field('Precio USD (opcional)','price','number','min="0" max="99999999" step="0.01"')+field('Talla, color o notas','note','text','maxlength="500"'),'♡ Agregar regalo')}
 function giftList(items,own){return items.length?items.map(g=>`<section class="gift">${safe(g.image,true)?`<img src="${esc(safe(g.image,true))}" loading="lazy" referrerpolicy="no-referrer" alt="">`:'<span class="gift-icon">🎁</span>'}<div><h3>${esc(g.name)}</h3><strong>${money(g.price)}</strong><p>${esc(g.note)}</p>${safe(g.url)?`<a href="${esc(safe(g.url))}" target="_blank" rel="noopener noreferrer">Ver producto ↗</a>`:''}${own?btn('Eliminar','delete:'+g.id,'ghost'):''}</div></section>`).join(''):'<section><p>Esta lista todavía está vacía.</p></section>'}
-async function refresh(){groups=await rpc('my_exchanges');if(selected&&!groups.some(group=>group.id===selected)){selected=null;exchange=null;tab='home';notice='Ya no perteneces a este intercambio.';}if(selected)exchange=await rpc('exchange_view',{p_id:selected});}
+async function refresh(){
+  groups=await rpc('my_exchanges');
+  if(invite){
+    const code=invite, viewer=user?.id;
+    if(/^[a-f0-9]{8}(?:-[a-f0-9]{4}){3}-[a-f0-9]{12}$/i.test(code)){
+      const memberExchange=await rpc('my_exchange_for_invite',{p_invite:code});
+      if(memberExchange){
+        const memberView=await rpc('exchange_view',{p_id:memberExchange});
+        if(invite!==code||user?.id!==viewer)return;
+        selected=memberExchange;
+        exchange=memberView;
+        tab='home';
+        accountOpen=false;
+        clearInvite();
+        notice='Ya formas parte de este intercambio.';
+        return;
+      }
+    }else{
+      clearInvite();
+      notice='Esta invitación no es válida.';
+    }
+  }
+  if(selected&&!groups.some(group=>group.id===selected)){
+    selected=null;
+    exchange=null;
+    tab='home';
+    notice='Ya no perteneces a este intercambio.';
+  }
+  if(selected)exchange=await rpc('exchange_view',{p_id:selected});
+}
 async function run(fn){if(busy)return;busy=true;notice='';app.setAttribute('aria-busy','true');try{await fn()}catch(e){notice=e.message||'Ocurrió un error.'}finally{busy=false;app.removeAttribute('aria-busy');render();if(tabRefreshPending){tabRefreshPending=false;if(user&&selected)void run(refresh);}}}
 function inviteLink(){const u=new URL(location.origin);u.searchParams.set('invite',exchange.invite);return u.href}
 function exclusionForm(members){
