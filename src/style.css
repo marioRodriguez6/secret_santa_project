@@ -160,3 +160,34 @@ main > .notice { position: relative; z-index: 1; }
 .product-grid .product-price { margin-top: auto; padding-top: .25rem; font-weight: 650; }
 
 #edit-exchange-dialog form .dialog-actions { margin-top: .5rem; }
+
+.exchange-actions { position: relative; align-self: flex-start; flex-shrink: 0; }
+.exchange-actions summary {
+  display: grid;
+  place-items: center;
+  width: 44px;
+  height: 44px;
+  border-radius: 11px;
+  background: #eee9df;
+  cursor: pointer;
+  font-size: 24px;
+  font-weight: 700;
+  list-style: none;
+}
+.exchange-actions summary::-webkit-details-marker { display: none; }
+.exchange-actions summary:focus-visible { outline: 3px solid #bd8d4b; outline-offset: 3px; }
+.exchange-actions-panel {
+  position: absolute;
+  z-index: 3;
+  top: calc(100% + .25rem);
+  right: 0;
+  min-width: 11rem;
+  background: #fff;
+  border: 1px solid #e8e2d7;
+  border-radius: 12px;
+  padding: .25rem;
+  box-shadow: 0 6px 18px #183f3420;
+}
+.exchange-actions-panel button { display: block; width: 100%; margin: 0; text-align: left; white-space: nowrap; }
+.exchange-actions-panel button:hover { background: #f8f5ed; }
+.exchange-action-danger { color: #8c2736; }

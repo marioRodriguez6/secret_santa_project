@@ -95,8 +95,14 @@ if(tab==='match')body=heading('Mi Amigo secreto')+`<div class="hero"><h2>${recip
 if(tab==='search')body=renderSearch();
 if(tab==='family'){
 const status=exchange.drawn?'Sorteo realizado':'Sorteo no realizado';
-const deleteButton=exchange.admin?`<button type="button" class="exchange-trash" data-action="open-delete-exchange" aria-label="Eliminar intercambio"><span aria-hidden="true">🗑</span></button>`:'';
-body=heading('Intercambio')+`<section><div class="exchange-card-header"><div class="exchange-card-title"><h2>${esc(exchange.name)}</h2><span class="draw-status ${exchange.drawn?'draw-status-done':'draw-status-pending'}">${status}</span></div>${deleteButton}</div><p>${money(exchange.budget)} · ${esc(exchange.date)}</p>${exchange.admin?btn('Editar intercambio','open-edit-exchange','secondary'):''}${btn('Actualizar participantes','reload','secondary')}${exchange.members.map(m=>`<div class="member"><span class="avatar">${esc(m.name.slice(0,1).toUpperCase())}</span>${esc(m.name)} ${m.id===user.id?'<small> (Tú)</small>':''}${exchange.admin&&!exchange.drawn&&m.id!==user.id?btn('Quitar participante','kick:'+m.id,'secondary'):''}</div>`).join('')}</section>`+(exchange.admin&&!exchange.drawn?`<section><h2>Invitar a la familia</h2>${btn('Compartir por WhatsApp','invite')}${btn('Copiar invitación','copy','secondary')}</section><section><h2>Exclusiones</h2><p>Evita que una persona le regale a otra. Agrega ambas direcciones si es necesario.</p>${exclusionForm(exchange.members)}${exchange.exclusions.map(x=>`<div class="member">${esc(exchange.members.find(m=>m.id===x.giver)?.name)} → ${esc(exchange.members.find(m=>m.id===x.recipient)?.name)} ${btn('Quitar','remove:'+x.giver+':'+x.recipient,'secondary')}</div>`).join('')}</section><section><h2>Realizar sorteo</h2><p>Esta acción es definitiva. Confirma que todos se hayan unido.</p>${btn('Realizar sorteo','draw')}</section>`:'')+(!exchange.admin&&!exchange.drawn?`<section>${btn('Salir del intercambio','leave','secondary')}</section>`:'')+btn('Ver otros intercambios','groups','secondary')+(exchange.admin?`<dialog id="delete-exchange-dialog" aria-labelledby="delete-exchange-title" aria-describedby="delete-exchange-description">
+const actions=exchange.admin?`<details class="exchange-actions">
+  <summary aria-label="Opciones del intercambio"><span aria-hidden="true">⋯</span></summary>
+  <div class="exchange-actions-panel">
+    ${btn('Editar intercambio','open-edit-exchange','ghost')}
+    ${btn('Borrar intercambio','open-delete-exchange','ghost exchange-action-danger')}
+  </div>
+</details>`:'';
+body=heading('Intercambio')+`<section><div class="exchange-card-header"><div class="exchange-card-title"><h2>${esc(exchange.name)}</h2><span class="draw-status ${exchange.drawn?'draw-status-done':'draw-status-pending'}">${status}</span></div>${actions}</div><p>${money(exchange.budget)} · ${esc(exchange.date)}</p>${btn('Actualizar participantes','reload','secondary')}${exchange.members.map(m=>`<div class="member"><span class="avatar">${esc(m.name.slice(0,1).toUpperCase())}</span>${esc(m.name)} ${m.id===user.id?'<small> (Tú)</small>':''}${exchange.admin&&!exchange.drawn&&m.id!==user.id?btn('Quitar participante','kick:'+m.id,'secondary'):''}</div>`).join('')}</section>`+(exchange.admin&&!exchange.drawn?`<section><h2>Invitar a la familia</h2>${btn('Compartir por WhatsApp','invite')}${btn('Copiar invitación','copy','secondary')}</section><section><h2>Exclusiones</h2><p>Evita que una persona le regale a otra. Agrega ambas direcciones si es necesario.</p>${exclusionForm(exchange.members)}${exchange.exclusions.map(x=>`<div class="member">${esc(exchange.members.find(m=>m.id===x.giver)?.name)} → ${esc(exchange.members.find(m=>m.id===x.recipient)?.name)} ${btn('Quitar','remove:'+x.giver+':'+x.recipient,'secondary')}</div>`).join('')}</section><section><h2>Realizar sorteo</h2><p>Esta acción es definitiva. Confirma que todos se hayan unido.</p>${btn('Realizar sorteo','draw')}</section>`:'')+(!exchange.admin&&!exchange.drawn?`<section>${btn('Salir del intercambio','leave','secondary')}</section>`:'')+btn('Ver otros intercambios','groups','secondary')+(exchange.admin?`<dialog id="delete-exchange-dialog" aria-labelledby="delete-exchange-title" aria-describedby="delete-exchange-description">
   <h2 id="delete-exchange-title">¿Estás seguro de querer eliminar el intercambio «${esc(exchange.name)}»?</h2>
   <p id="delete-exchange-description">También se eliminarán las listas de deseos y las asignaciones.</p>
   <div class="dialog-actions">
@@ -127,7 +133,7 @@ function cancelExchangeEdit(){
   exchangeEdit=null;
   notice='';
   render();
-  app.querySelector('[data-action="open-edit-exchange"]')?.focus();
+  app.querySelector('.exchange-actions summary')?.focus();
 }
 
 app.addEventListener('cancel',event=>{
@@ -277,6 +283,18 @@ app.addEventListener('input',e=>{
   e.target.setCustomValidity(issues[0]||'');
 });
 
+document.addEventListener('click',event=>{
+  const menu=app.querySelector('.exchange-actions[open]');
+  if(menu&&!menu.contains(event.target))menu.open=false;
+});
+app.addEventListener('keydown',event=>{
+  const menu=event.target.closest('.exchange-actions[open]');
+  if(event.key!=='Escape'||!menu)return;
+  event.preventDefault();
+  menu.open=false;
+  menu.querySelector('summary').focus();
+});
+
 app.addEventListener('click',e=>{const b=e.target.closest('[data-action]');if(!b)return;const [a,x,y]=b.dataset.action.split(':');if(a==='auth-mode'&&!busy){authMode=authMode==='login'?'register':'login';notice='';render();return}if(a==='password-visibility'){
   const input=app.querySelector('#login-password');
   const visible=input.type==='password';
@@ -359,7 +377,14 @@ if(a==='cancel-edit-exchange'){
   return;
 }
 if(a==='open-delete-exchange'){
-  if(!busy&&exchange?.admin)app.querySelector('#delete-exchange-dialog').showModal();
+  if(!busy&&exchange?.admin){
+    const menu=b.closest('.exchange-actions');
+    if(menu){
+      menu.open=false;
+      menu.querySelector('summary').focus();
+    }
+    app.querySelector('#delete-exchange-dialog').showModal();
+  }
   return;
 }
 if(a==='cancel-delete-exchange'){
