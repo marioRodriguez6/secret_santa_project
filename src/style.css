@@ -191,3 +191,19 @@ main > .notice { position: relative; z-index: 1; }
 .exchange-actions-panel button { display: block; width: 100%; margin: 0; text-align: left; white-space: nowrap; }
 .exchange-actions-panel button:hover { background: #f8f5ed; }
 .exchange-action-danger { color: #8c2736; }
+
+.catalog-query-row { position: relative; }
+.catalog-query-row input { padding-inline-end: 3rem; }
+.catalog-query-row input::-webkit-search-cancel-button { appearance: none; }
+.catalog-clear {
+  position: absolute;
+  inset: 1px 1px 1px auto;
+  width: 44px;
+  margin: 0;
+  padding: 0;
+  font-size: 22px;
+  line-height: 1;
+}
+.catalog-clear:disabled { opacity: .32; cursor: default; }
+.catalog-search-actions { display: grid; grid-template-columns: repeat(2,minmax(0,1fr)); gap: .5rem; }
+.catalog-search-actions button { margin: 0; padding-inline: .5rem; }
