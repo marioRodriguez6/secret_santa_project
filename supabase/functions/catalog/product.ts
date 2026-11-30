@@ -33,10 +33,16 @@ function audience(value: unknown, title = false): 'men' | 'women' | 'unisex' | n
 
 const featureKeys = new Set(['material', 'color', 'capacidad', 'tamano', 'modelo', 'concentracion', 'contenido']);
 
+function pricedOffer(item: CatalogItem) {
+  return item.sellers?.map(seller => seller.commertialOffer).find(offer =>
+    typeof offer?.Price === 'number' && Number.isFinite(offer.Price) &&
+    offer.Price >= 0 && offer.Price <= 99999999.99 && (offer.AvailableQuantity ?? 0) > 0);
+}
+
 export function toProduct(record: CatalogRecord, origin = 'https://sv.siman.com') {
-  const item = record.items?.find(item => item.sellers?.some(seller => (seller.commertialOffer?.AvailableQuantity ?? 0) > 0));
-  const offer = item?.sellers?.find(seller => (seller.commertialOffer?.AvailableQuantity ?? 0) > 0)?.commertialOffer;
-  if (!item || !offer || typeof record.productName !== 'string' || typeof record.link !== 'string') return null;
+  const item = record.items?.find(pricedOffer);
+  const offer = item && pricedOffer(item);
+  if (!item || typeof offer?.Price !== 'number' || typeof record.productName !== 'string' || typeof record.link !== 'string') return null;
 
   let link: URL;
   try { link = new URL(record.link, origin); } catch { return null; }
@@ -54,7 +60,7 @@ export function toProduct(record: CatalogRecord, origin = 'https://sv.siman.com'
   return {
     name: record.productName,
     url: link.href,
-    price: typeof offer.Price === 'number' && Number.isFinite(offer.Price) ? offer.Price : null,
+    price: offer.Price,
     image: typeof image === 'string' && image.startsWith('https://') ? image : null,
     brand: text(record.brand, 60),
     description: features.join(' · ') || text(record.description) || text(record.metaTagDescription),

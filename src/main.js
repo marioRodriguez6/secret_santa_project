@@ -185,7 +185,8 @@ function renderSearch(){
       ${Object.entries(catalogStores).map(([id,name])=>`<button type="submit" value="${id}">Buscar en ${name}</button>`).join('')}
     </div>
   </form>`;
-  return heading('Encuentra tu regalo','Busca productos de SIMAN y Walmart El Salvador.')+`<section>${searchForm}<div class="stores">${[['RadioShack','https://www.radioshackla.com/elsalvador/'],['Walmart','https://www.walmart.com.sv/']].map(([n,url])=>`<a class="store" href="${url}" target="_blank" rel="noopener noreferrer">${n} ↗</a>`).join('')}</div>${products.length?filters:''}</section>${pageSizeControls}${results}${pageButtons}
+  return heading('Encuentra tu regalo','Busca productos de SIMAN y Walmart El Salvador.')+`<section>${searchForm}${products.length?filters:''}</section>${pageSizeControls}${results}${pageButtons}
+    <div class="catalog-divider">o</div>
     <section><h2>Agregar desde cualquier tienda</h2>${giftForm()}</section>`;
 }
 
@@ -219,7 +220,7 @@ function renderAccount(){
   </dialog>`);
 }
 
-function giftForm(){return form('gift',field('Nombre','name','text','required maxlength="200"')+field('Enlace del producto','url','url','required maxlength="2048" placeholder="https://"')+field('Precio USD (opcional)','price','number','min="0" max="99999999" step="0.01"')+field('Talla, color o notas','note','text','maxlength="500"'),'♡ Agregar regalo')}
+function giftForm(){return form('gift',field('Nombre','name','text','required maxlength="200"')+field('Enlace del producto','url','url','required maxlength="2048" placeholder="https://"')+field('Precio (USD)','price','number','required min="0" max="99999999.99" step="0.01" inputmode="decimal"')+field('Talla, color o notas','note','text','maxlength="500"'),'♡ Agregar regalo')}
 function giftList(items,own){return items.length?items.map(g=>`<section class="gift">${safe(g.image,true)?`<img src="${esc(safe(g.image,true))}" loading="lazy" referrerpolicy="no-referrer" alt="">`:'<span class="gift-icon">🎁</span>'}<div><h3>${esc(g.name)}</h3><strong>${money(g.price)}</strong><p>${esc(g.note)}</p>${safe(g.url)?`<a href="${esc(safe(g.url))}" target="_blank" rel="noopener noreferrer">Ver producto ↗</a>`:''}${own?btn('Eliminar','delete:'+g.id,'ghost'):''}</div></section>`).join(''):'<section><p>Esta lista todavía está vacía.</p></section>'}
 async function refresh(){
   groups=await rpc('my_exchanges');
@@ -554,7 +555,16 @@ case 'account-password':{
   if(error)throw Error('No pudimos cambiar la contraseña. Revisa la contraseña actual e intenta de nuevo.');
   notice='Contraseña actualizada.';
   return;
-}case 'join':selected=await rpc('join_exchange',{p_invite:invite,p_name:d.name});clearInvite();break;case 'create':selected=await rpc('create_exchange',{p_name:d.name,p_budget:Number(d.budget),p_date:d.date,p_member:d.member});break;case 'gift':if(!safe(d.url))throw Error('Usa un enlace http o https válido.');await rpc('add_gift',{p_id:selected,p_name:d.name,p_url:d.url,p_price:d.price===''?null:Number(d.price),p_note:d.note});tab='wishlist';notice='Regalo guardado.';break;case 'exclude':if(!d.giver||!d.recipient||d.giver===d.recipient)throw Error('Elige a dos personas distintas para la exclusión.');await rpc('set_exclusion',{p_id:selected,p_giver:d.giver,p_recipient:d.recipient,p_enabled:true});break;case 'search':{
+}case 'join':selected=await rpc('join_exchange',{p_invite:invite,p_name:d.name});clearInvite();break;case 'create':selected=await rpc('create_exchange',{p_name:d.name,p_budget:Number(d.budget),p_date:d.date,p_member:d.member});break;case 'gift':{
+  if(!safe(d.url))throw Error('Usa un enlace http o https válido.');
+  const price=Number(d.price);
+  if(!d.price||!Number.isFinite(price)||price<0||price>99999999.99)throw Error('Ingresa el precio del regalo en USD.');
+  await rpc('add_gift',{p_id:selected,p_name:d.name,p_url:d.url,p_price:price,p_note:d.note});
+  tab='wishlist';
+  notice='Regalo guardado.';
+  break;
+}
+case 'exclude':if(!d.giver||!d.recipient||d.giver===d.recipient)throw Error('Elige a dos personas distintas para la exclusión.');await rpc('set_exclusion',{p_id:selected,p_giver:d.giver,p_recipient:d.recipient,p_enabled:true});break;case 'search':{
   search=d.query.trim();
   if(!search){
     clearCatalogSearch();
@@ -566,7 +576,7 @@ case 'account-password':{
   if(search.length<2)throw Error('Escribe al menos dos caracteres para buscar.');
   const {data,error}=await client.functions.invoke('catalog',{body:{query:search,store:catalogStore}});
   if(error||data?.error){
-    notice='El catálogo de '+catalogStores[catalogStore]+' no está disponible. Puedes abrir la tienda o agregar un enlace.';
+    notice='El catálogo de '+catalogStores[catalogStore]+' no está disponible. Puedes agregar el producto por enlace.';
     return;
   }
   products=data.products||[];

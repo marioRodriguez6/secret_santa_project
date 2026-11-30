@@ -46,3 +46,11 @@ test('Walmart products keep the price, stock and links for the selected storefro
   assert.equal(toProduct({ ...item, items: [] }, walmart), null);
   assert.equal(toProduct({ ...item, link: 'https://sv.siman.com/cafe/p' }, walmart), null);
 });
+
+test('catalog excludes products without an available price and uses a priced seller when possible', () => {
+  const unavailable = { commertialOffer: { AvailableQuantity: 1 } };
+  const priced = { commertialOffer: { AvailableQuantity: 2, Price: 12.50 } };
+  assert.equal(toProduct({ ...record, items: [{ sellers: [unavailable] }] }), null);
+  const product = toProduct({ ...record, items: [{ sellers: [unavailable, priced] }] });
+  assert.equal(product.price, 12.50);
+});
